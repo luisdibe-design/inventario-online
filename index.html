@@ -2458,13 +2458,25 @@ window.reconcileMlDeliveredReport = async function(){
   finally{if(btn){btn.disabled=false;btn.textContent='↻ Recuperar ventas ML faltantes';}}
 };
 
+async function fetchReportPages(buildQuery,pageSize=1000){
+  const all=[];
+  for(let offset=0;offset<1000000;offset+=pageSize){
+    const {data,error}=await buildQuery().range(offset,offset+pageSize-1);
+    if(error)throw error;
+    const page=data||[];
+    all.push(...page);
+    if(page.length<pageSize)break;
+  }
+  return all;
+}
 async function report(){
   const type=document.getElementById('reportType').value, range=reportDateRange(), out=document.getElementById('reportOut'), msg=document.getElementById('reportMsg');
   out.innerHTML='';msg.textContent='Consultando…';setReportReady([],[],reportLabel(type));
   let rows=[],headers=[],title=reportLabel(type);
   if(type==='inventory'){
-    const {data,error}=await supa.from('products').select('sku,barcode,name,description,unit,stock,min_stock,purchase_price,sale_price,active').order('name').limit(5000);
-    if(error){msg.textContent='Error: '+error.message;return}
+    let data;
+    try{data=await fetchReportPages(()=>supa.from('products').select('sku,barcode,name,description,unit,stock,min_stock,purchase_price,sale_price,active').order('name'));}
+    catch(error){msg.textContent='Error: '+error.message;return}
     headers=['SKU','Código de barras','Producto','Descripción','Unidad','Stock','Stock mínimo','Precio compra','Precio venta','Estado'];
     rows=(data||[]).map(p=>[p.sku||'',p.barcode||'',p.name||'',p.description||'',p.unit||'',Number(p.stock||0),Number(p.min_stock||0),Number(p.purchase_price||0),Number(p.sale_price||0),p.active?'Activo':'Inactivo']);
   }else if(type==='ml_delivered'){
@@ -2520,16 +2532,18 @@ async function report(){
     const endExclusive=new Date(range.to+'T00:00:00');
     endExclusive.setDate(endExclusive.getDate()+1);
     const endExclusiveISODate=`${endExclusive.getFullYear()}-${String(endExclusive.getMonth()+1).padStart(2,'0')}-${String(endExclusive.getDate()).padStart(2,'0')}`;
-    const {data,error}=await supa.from('movements').select('movement_date,type,quantity,unit_price,order_ref,reference,channel,notes,products(name,sku,barcode),suppliers(name),customers(name)').eq('type',dbType).gte('movement_date',range.from+'T00:00:00').lt('movement_date',endExclusiveISODate+'T00:00:00').order('movement_date',{ascending:false}).limit(5000);
-    if(error){msg.textContent='Error: '+error.message;return}
+    let data;
+    try{data=await fetchReportPages(()=>supa.from('movements').select('movement_date,type,quantity,unit_price,order_ref,reference,channel,notes,products(name,sku,barcode),suppliers(name),customers(name)').eq('type',dbType).gte('movement_date',range.from+'T00:00:00').lt('movement_date',endExclusiveISODate+'T00:00:00').order('movement_date',{ascending:false}));}
+    catch(error){msg.textContent='Error: '+error.message;return}
     const partyHeader=dbType==='entrada'?'Proveedor':'Cliente / Paquetería';
     headers=['Fecha','Canal','SKU','Código de barras','Producto',partyHeader,'Cantidad','Monto unitario','Monto total','Pedido / factura'];
     rows=(data||[]).map(m=>{const transferNote=String(m.notes||'');const channel=m.channel||(/mercado libre|pedido ML:/i.test(transferNote)?'Mercado Libre':'');let partyName=dbType==='entrada'?(m.suppliers?.name||''):(m.customers?.name||'');if(channel==='Mercado Libre Full')partyName='ML BikerBeat Full';else if(channel==='Entrada de ODKL')partyName='ODKL';else if(channel==='Salida a BIKERBEAT')partyName='BIKEBEAT';else if(dbType==='salida'&&/transferencia de inventario hacia ODKL/i.test(transferNote))partyName='ODKL';else if(dbType==='salida'&&/transferencia de inventario hacia Bikebeat/i.test(transferNote))partyName=activeBaseKey==='odkl'?'BIKEBEAT':'BIKEBEAT';return [formatReportDate(m.movement_date),channel,m.products?.sku||'',m.products?.barcode||'',m.products?.name||'',partyName,Number(m.quantity||0),Number(m.unit_price||0),Number(m.quantity||0)*Number(m.unit_price||0),m.order_ref||m.reference||''];});
   }else{
     if(!range.from||!range.to){msg.textContent='Selecciona las fechas Desde y Hasta.';return}
     const returnType=type==='merma'?'merma':'devolucion_buen_estado';
-    const {data,error}=await supa.from('returns').select('return_date,quantity,unit_price,products(name,sku,barcode)').eq('return_type',returnType).gte('return_date',range.from).lte('return_date',range.to).order('return_date',{ascending:false}).limit(5000);
-    if(error){msg.textContent='Error: '+error.message;return}
+    let data;
+    try{data=await fetchReportPages(()=>supa.from('returns').select('return_date,quantity,unit_price,products(name,sku,barcode)').eq('return_type',returnType).gte('return_date',range.from).lte('return_date',range.to).order('return_date',{ascending:false}));}
+    catch(error){msg.textContent='Error: '+error.message;return}
     headers=['Fecha','SKU','Código de barras','Producto','Piezas','Monto unitario','Monto total'];
     rows=(data||[]).map(r=>[formatReportDate(r.return_date),r.products?.sku||'',r.products?.barcode||'',r.products?.name||'',Number(r.quantity||0),Number(r.unit_price||0),Number(r.quantity||0)*Number(r.unit_price||0)]);
   }
