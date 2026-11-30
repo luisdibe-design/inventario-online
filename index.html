@@ -2544,7 +2544,7 @@ async function report(){
     const deliveredOrders=new Set(records.filter(r=>r.order_status==='DELIVERED'||r.item_status==='DELIVERED').map(r=>r.tiktok_order_id));
     title=reportLabel(type);
     msg.textContent=`${records.length} línea(s) de venta · ${uniqueOrders.size} pedido(s) · ${deliveredOrders.size} pedido(s) con algún artículo entregado. Incluye el estatus actual y los cambios conservados.`;
-lse if(type==='amazon_sales'){
+  }else if(type==='amazon_sales'){
     if(activeBaseKey!=='bikebeat'){msg.textContent='Este reporte está disponible en la base Bikebeat. Cambia a Bikebeat y vuelve a consultar.';return}
     if(!range.from||!range.to){msg.textContent='Selecciona las fechas Desde y Hasta.';return}
     const endExclusive=new Date(range.to+'T00:00:00');endExclusive.setDate(endExclusive.getDate()+1);
