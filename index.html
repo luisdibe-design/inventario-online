@@ -2595,10 +2595,15 @@ async function report(){
       const parentId=String(m.reference||'').match(/^KIT-COMPONENTE-([0-9a-f-]{36})$/i)?.[1];
       const parent=parentId?parentMap.get(parentId):null;
       const customerId=m.customer_id||parent?.customer_id||'';
-      const channel=m.channel||parent?.channel||(/mercado libre|pedido ML:/i.test(transferNote)?'Mercado Libre':'');
+      const isKitComponent=Boolean(parentId)||m.channel==='Consumo de Kit';
+      const rawChannel=m.channel||parent?.channel||(/mercado libre|pedido ML:/i.test(transferNote)?'Mercado Libre':'');
+      const channel=isKitComponent?'Consumo interno de Kit':rawChannel;
       let partyName=dbType==='entrada'?(m.suppliers?.name||''):(m.customers?.name||parent?.customers?.name||'');
-      if(channel==='Mercado Libre Full')partyName='ML BikerBeat Full';else if(channel==='Entrada de ODKL')partyName='ODKL';else if(channel==='Salida a BIKERBEAT')partyName='BIKEBEAT';else if(dbType==='salida'&&/transferencia de inventario hacia ODKL/i.test(transferNote))partyName='ODKL';else if(dbType==='salida'&&/transferencia de inventario hacia Bikebeat/i.test(transferNote))partyName='BIKEBEAT';
-      return {customerId,row:[formatReportDate(m.movement_date),channel,m.products?.sku||'',m.products?.barcode||'',m.products?.name||'',partyName,Number(m.quantity||0),Number(m.unit_price||0),Number(m.quantity||0)*Number(m.unit_price||0),m.order_ref||m.reference||'']};
+      if(rawChannel==='Mercado Libre Full')partyName='ML BikerBeat Full';else if(rawChannel==='Entrada de ODKL')partyName='ODKL';else if(rawChannel==='Salida a BIKERBEAT')partyName='BIKEBEAT';else if(dbType==='salida'&&/transferencia de inventario hacia ODKL/i.test(transferNote))partyName='ODKL';else if(dbType==='salida'&&/transferencia de inventario hacia Bikebeat/i.test(transferNote))partyName='BIKEBEAT';
+      const quantity=Number(m.quantity||0);
+      const unitPrice=isKitComponent?0:Number(m.unit_price||0);
+      const total=isKitComponent?0:quantity*unitPrice;
+      return {customerId,row:[formatReportDate(m.movement_date),channel,m.products?.sku||'',m.products?.barcode||'',m.products?.name||'',partyName,quantity,unitPrice,total,m.order_ref||m.reference||'']};
     }).filter(x=>!selectedCustomer||x.customerId===selectedCustomer).map(x=>x.row);
     if(selectedCustomer){const name=document.getElementById('reportCustomer')?.selectedOptions?.[0]?.textContent||'Cliente';title+=' · '+name;}
   }else{
