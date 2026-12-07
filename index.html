@@ -298,6 +298,7 @@
   </select></label>
   <label style="flex:1;min-width:160px">Desde<input id="from" type="date"></label>
   <label style="flex:1;min-width:160px">Hasta<input id="to" type="date"></label>
+  <label id="reportCustomerWrap" class="hidden" style="flex:1;min-width:200px">Cliente / Paquetería<select id="reportCustomer"><option value="">Todos los clientes</option></select></label>
   <label id="mlReportLogisticsWrap" class="hidden" style="flex:1;min-width:180px">Logística<select id="mlReportLogistics"><option value="">Todas (Full + Drop Off)</option><option value="fulfillment">Full</option><option value="xd_drop_off">Drop Off</option><option value="drop_off">Drop Off (tipo alternativo)</option></select></label>
 </div>
 <div id="mlReportNotice" class="status hidden">Este reporte consulta únicamente pedidos de Mercado Libre entregados en la base Bikebeat. No incluye cancelados, devoluciones ni pedidos en tránsito. Si faltan precios en la vista de Supabase, se mostrarán en blanco, no como $0.</div>
@@ -839,7 +840,7 @@ async function loadCancellations(){const status=document.getElementById('cancelS
 function renderCancellations(){const out=document.getElementById('cancelRows');if(!out)return;const q=(document.getElementById('cancelSearch')?.value||'').trim().toLowerCase();const rows=cancellationRowsCache.filter(r=>{const items=Array.isArray(r.items_detail)?r.items_detail:[];const text=[r.order_id,r.shipment_id,r.pack_id,...items.flatMap(x=>[x.ml_sku,x.inventory_sku,x.ml_title,x.inventory_product_name])].join(' ').toLowerCase();return !q||text.includes(q)});if(!rows.length){out.innerHTML='<p class="muted">No hay cancelaciones que coincidan con los filtros.</p>';return}out.innerHTML=`<div style="overflow-x:auto"><table class="table"><thead><tr><th>Fecha cancelación/detección</th><th>Plataforma</th><th>Pedido</th><th>Envío</th><th>Paquete</th><th>SKU / producto</th><th>Cantidad</th><th>Estado</th></tr></thead><tbody>${rows.map(r=>{const items=Array.isArray(r.items_detail)?r.items_detail:[];const products=items.map(x=>`${x.inventory_sku||x.ml_sku||'—'} · ${x.inventory_product_name||x.ml_title||'Producto'}`).join('<br>')||'Sin detalle';const qty=items.reduce((n,x)=>n+Number(x.quantity||0),0);return `<tr><td>${escapeMLHtml(String(cancellationTimestamp(r)).replace('T',' ').slice(0,19))}</td><td>Mercado Libre · Drop Off</td><td>${escapeMLHtml(r.order_id||'—')}</td><td>${escapeMLHtml(r.shipment_id||'—')}</td><td>${escapeMLHtml(r.pack_id||'—')}</td><td>${products}</td><td>${qty}</td><td>Cancelado</td></tr>`}).join('')}</tbody></table></div><p class="muted">${rows.length} registro(s). Esta pantalla es de consulta y exportación; no modifica existencias ni movimientos.</p>`}
 function exportCancellationsExcel(){if(!cancellationRowsCache.length){alert('No hay cancelaciones para exportar.');return}if(!window.XLSX){alert('No está disponible el componente de Excel.');return}const rows=cancellationRowsCache.map(r=>{const items=Array.isArray(r.items_detail)?r.items_detail:[];return {'Fecha cancelación/detección':cancellationTimestamp(r),'Plataforma':'Mercado Libre','Logística':'Drop Off','Pedido':r.order_id||'','Envío':r.shipment_id||'','Paquete':r.pack_id||'','SKU':items.map(x=>x.inventory_sku||x.ml_sku||'').join(', '),'Producto':items.map(x=>x.inventory_product_name||x.ml_title||'').join(', '),'Cantidad':items.reduce((n,x)=>n+Number(x.quantity||0),0),'Estado':'Cancelado','Resultado inventario':r.inventory_result||'','Observación':r.error_reason||''}});const ws=XLSX.utils.json_to_sheet(rows);const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Cancelaciones');XLSX.writeFile(wb,`Cancelaciones_${localDate()}.xlsx`)}
 document.addEventListener('DOMContentLoaded',()=>{const d=localDate();['cancelFrom','cancelTo'].forEach(id=>{const el=document.getElementById(id);if(el&&!el.value)el.value=d})});
-function tab(id){if(!canTab(id))return;['dashboard','products','move','suppliers','reports','returns','users','mlListings','kits','fullInbound','amazonMappings','cancellations'].forEach(x=>document.getElementById(x)?.classList.toggle('hidden',x!==id));if(window.dashboardTimer){clearInterval(window.dashboardTimer);window.dashboardTimer=null;}if(id==='dashboard'){dash();refreshAmazonAlertCount();window.dashboardTimer=setInterval(()=>{dash();refreshAmazonAlertCount();},30000);}if(id==='products')loadProducts();if(id==='move'){loadParties();loadMovementPartyMenu();}if(id==='suppliers'){setPartyMode(partyMode);loadSuppliers();loadCustomers();}if(id==='returns'){setReturnType(returnType);}if(id==='users')loadUsers();if(id==='mlListings')loadMLListings();if(id==='kits')loadKitModule();if(id==='cancellations')loadCancellations();if(id==='amazonMappings')loadAmazonMappings();}
+function tab(id){if(!canTab(id))return;['dashboard','products','move','suppliers','reports','returns','users','mlListings','kits','fullInbound','amazonMappings','cancellations'].forEach(x=>document.getElementById(x)?.classList.toggle('hidden',x!==id));if(window.dashboardTimer){clearInterval(window.dashboardTimer);window.dashboardTimer=null;}if(id==='dashboard'){dash();refreshAmazonAlertCount();window.dashboardTimer=setInterval(()=>{dash();refreshAmazonAlertCount();},30000);}if(id==='products')loadProducts();if(id==='reports')loadReportCustomerOptions();if(id==='move'){loadParties();loadMovementPartyMenu();}if(id==='suppliers'){setPartyMode(partyMode);loadSuppliers();loadCustomers();}if(id==='returns'){setReturnType(returnType);}if(id==='users')loadUsers();if(id==='mlListings')loadMLListings();if(id==='kits')loadKitModule();if(id==='cancellations')loadCancellations();if(id==='amazonMappings')loadAmazonMappings();}
 document.addEventListener('DOMContentLoaded',()=>{['email','password'].forEach(id=>{const el=document.getElementById(id);el?.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();login()}})});});
 async function login(){const emailEl=document.getElementById('email'),passwordEl=document.getElementById('password'),msg=document.getElementById('loginMsg');if(!supa)return msg.textContent='Configura primero Supabase.';const e=emailEl.value.trim(),pw=passwordEl.value;loginPassword=pw;if(!e||!pw){msg.textContent='Escribe tu correo y contraseña.';return}msg.textContent='Conectando con Supabase…';try{const result=await Promise.race([supa.auth.signInWithPassword({email:e,password:pw}),new Promise((_,rej)=>setTimeout(()=>rej(new Error('TIMEOUT')),15000))]);const {data,error}=result;if(error){msg.textContent=(error.code?error.code+': ':'')+error.message;return}if(!data?.user){msg.textContent='No se recibió un usuario válido.';return}msg.textContent='Acceso correcto. Cargando…';await start(data.user)}catch(err){console.error('LOGIN_ERROR',err);if(err?.message==='TIMEOUT'){msg.textContent='No responde el servidor de acceso. Verificando conexión…'}else{msg.textContent='Error de conexión. Verificando Supabase…'}try{const r=await fetch(CFG.url+'/auth/v1/settings',{headers:{apikey:CFG.key}});if(r.ok){msg.textContent='Supabase responde correctamente. El problema está en el inicio de sesión; revisa correo/contraseña.'}else{msg.textContent='Supabase respondió HTTP '+r.status+'. Abre la app de nuevo e inténtalo.'}}catch(testErr){console.error('SUPABASE_NETWORK_TEST',testErr);msg.textContent='No se puede conectar con Supabase desde este navegador. Prueba con datos móviles u otro navegador y desactiva VPN/bloqueadores.'}}}
 async function signup(){const emailEl=document.getElementById('email'),passwordEl=document.getElementById('password'),msg=document.getElementById('loginMsg');const e=emailEl.value.trim(),pw=passwordEl.value;loginPassword=pw;if(!e||!pw){msg.textContent='Para crear la cuenta escribe correo y contraseña.';return}if(pw.length<6){msg.textContent='La contraseña debe tener al menos 6 caracteres.';return}msg.textContent='Creando cuenta…';const {data,error}=await supa.auth.signUp({email:e,password:pw,options:{data:{full_name:e.split('@')[0]},emailRedirectTo:location.origin+'/'}});if(error){msg.textContent=error.message;return}if(data.session&&data.user){msg.textContent='Cuenta creada. Entrando…';await start(data.user)}else{msg.textContent='Cuenta creada. Revisa tu correo para confirmar la cuenta y después entra.'}}
@@ -2405,6 +2406,8 @@ function reportTypeChanged(){
   const isInventory=type==='inventory';
   const isMlDelivered=type==='ml_delivered';
   const isAmazonSales=type==='amazon_sales';
+  const isMovementReport=type==='out'||type==='in';
+  document.getElementById('reportCustomerWrap').classList.toggle('hidden',!isMovementReport);
   document.getElementById('from').disabled=isInventory;
   document.getElementById('to').disabled=isInventory;
   document.getElementById('mlReportLogisticsWrap').classList.toggle('hidden',!isMlDelivered);
@@ -2497,6 +2500,14 @@ window.reconcileMlDeliveredReport = async function(){
   finally{if(btn){btn.disabled=false;btn.textContent='↻ Recuperar ventas ML faltantes';}}
 };
 
+async function loadReportCustomerOptions(){
+  const select=document.getElementById('reportCustomer');if(!select)return;
+  const keep=select.value;
+  const {data,error}=await supa.from('customers').select('id,name').order('name');
+  if(error){document.getElementById('reportMsg').textContent='No se pudo cargar la lista de clientes: '+error.message;return}
+  select.innerHTML='<option value="">Todos los clientes</option>'+(data||[]).map(c=>'<option value="'+esc(c.id)+'">'+esc(c.name)+'</option>').join('');
+  if(keep&&(data||[]).some(c=>c.id===keep))select.value=keep;
+}
 async function report(){
   const type=document.getElementById('reportType').value, range=reportDateRange(), out=document.getElementById('reportOut'), msg=document.getElementById('reportMsg');
   out.innerHTML='';msg.textContent='Consultando…';setReportReady([],[],reportLabel(type));
@@ -2559,11 +2570,33 @@ async function report(){
     const endExclusive=new Date(range.to+'T00:00:00');
     endExclusive.setDate(endExclusive.getDate()+1);
     const endExclusiveISODate=`${endExclusive.getFullYear()}-${String(endExclusive.getMonth()+1).padStart(2,'0')}-${String(endExclusive.getDate()).padStart(2,'0')}`;
-    const {data,error}=await supa.from('movements').select('movement_date,type,quantity,unit_price,order_ref,reference,channel,notes,products(name,sku,barcode),suppliers(name),customers(name)').eq('type',dbType).gte('movement_date',range.from+'T00:00:00').lt('movement_date',endExclusiveISODate+'T00:00:00').order('movement_date',{ascending:false}).limit(5000);
+    const {data,error}=await supa.from('movements').select('id,movement_date,type,quantity,unit_price,order_ref,reference,channel,notes,customer_id,supplier_id,products(name,sku,barcode),suppliers(name),customers(name)').eq('type',dbType).gte('movement_date',range.from+'T00:00:00').lt('movement_date',endExclusiveISODate+'T00:00:00').order('movement_date',{ascending:false}).limit(5000);
     if(error){msg.textContent='Error: '+error.message;return}
+    const movementRows=data||[];
+    // Los consumos automáticos de componentes usan KIT-COMPONENTE-<id del movimiento principal>.
+    // Recuperar cliente/canal del movimiento de venta del kit, sin tocar los registros históricos.
+    const parentIds=[...new Set(movementRows.map(m=>{const match=String(m.reference||'').match(/^KIT-COMPONENTE-([0-9a-f-]{36})$/i);return match?match[1]:null}).filter(Boolean))];
+    const parentMap=new Map();
+    for(let i=0;i<parentIds.length;i+=100){
+      const batch=parentIds.slice(i,i+100);
+      const parentResult=await supa.from('movements').select('id,customer_id,channel,notes,customers(name)').in('id',batch);
+      if(parentResult.error){msg.textContent='No se pudo recuperar el cliente de los consumos de kits: '+parentResult.error.message;return}
+      for(const parent of parentResult.data||[])parentMap.set(parent.id,parent);
+    }
+    const selectedCustomer=document.getElementById('reportCustomer')?.value||'';
     const partyHeader=dbType==='entrada'?'Proveedor':'Cliente / Paquetería';
     headers=['Fecha','Canal','SKU','Código de barras','Producto',partyHeader,'Cantidad','Monto unitario','Monto total','Pedido / factura'];
-    rows=(data||[]).map(m=>{const transferNote=String(m.notes||'');const channel=m.channel||(/mercado libre|pedido ML:/i.test(transferNote)?'Mercado Libre':'');let partyName=dbType==='entrada'?(m.suppliers?.name||''):(m.customers?.name||'');if(channel==='Mercado Libre Full')partyName='ML BikerBeat Full';else if(channel==='Entrada de ODKL')partyName='ODKL';else if(channel==='Salida a BIKERBEAT')partyName='BIKEBEAT';else if(dbType==='salida'&&/transferencia de inventario hacia ODKL/i.test(transferNote))partyName='ODKL';else if(dbType==='salida'&&/transferencia de inventario hacia Bikebeat/i.test(transferNote))partyName=activeBaseKey==='odkl'?'BIKEBEAT':'BIKEBEAT';return [formatReportDate(m.movement_date),channel,m.products?.sku||'',m.products?.barcode||'',m.products?.name||'',partyName,Number(m.quantity||0),Number(m.unit_price||0),Number(m.quantity||0)*Number(m.unit_price||0),m.order_ref||m.reference||''];});
+    rows=movementRows.map(m=>{
+      const transferNote=String(m.notes||'');
+      const parentId=String(m.reference||'').match(/^KIT-COMPONENTE-([0-9a-f-]{36})$/i)?.[1];
+      const parent=parentId?parentMap.get(parentId):null;
+      const customerId=m.customer_id||parent?.customer_id||'';
+      const channel=m.channel||parent?.channel||(/mercado libre|pedido ML:/i.test(transferNote)?'Mercado Libre':'');
+      let partyName=dbType==='entrada'?(m.suppliers?.name||''):(m.customers?.name||parent?.customers?.name||'');
+      if(channel==='Mercado Libre Full')partyName='ML BikerBeat Full';else if(channel==='Entrada de ODKL')partyName='ODKL';else if(channel==='Salida a BIKERBEAT')partyName='BIKEBEAT';else if(dbType==='salida'&&/transferencia de inventario hacia ODKL/i.test(transferNote))partyName='ODKL';else if(dbType==='salida'&&/transferencia de inventario hacia Bikebeat/i.test(transferNote))partyName='BIKEBEAT';
+      return {customerId,row:[formatReportDate(m.movement_date),channel,m.products?.sku||'',m.products?.barcode||'',m.products?.name||'',partyName,Number(m.quantity||0),Number(m.unit_price||0),Number(m.quantity||0)*Number(m.unit_price||0),m.order_ref||m.reference||'']};
+    }).filter(x=>!selectedCustomer||x.customerId===selectedCustomer).map(x=>x.row);
+    if(selectedCustomer){const name=document.getElementById('reportCustomer')?.selectedOptions?.[0]?.textContent||'Cliente';title+=' · '+name;}
   }else{
     if(!range.from||!range.to){msg.textContent='Selecciona las fechas Desde y Hasta.';return}
     const returnType=type==='merma'?'merma':'devolucion_buen_estado';
