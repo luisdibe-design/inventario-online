@@ -333,21 +333,21 @@
   <div id="invoiceSalesMetrics" class="grid" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:10px 0"></div>
   <div class="row" style="justify-content:space-between;align-items:center">
     <label style="display:flex;align-items:center;gap:8px"><input id="invoiceSelectAll" type="checkbox" onchange="toggleAllInvoiceSales(this.checked)" style="width:auto"> Seleccionar todas las ventas visibles</label>
-    <button type="button" id="invoicePrepareBtn" onclick="prepareInvoiceBatch()" disabled>Procesar ventas seleccionadas</button>
+    <button type="button" id="invoicePrepareBtn" onclick="prepareInvoiceBatch()" disabled>Detalles Factura</button>
   </div>
   <div id="invoiceSalesTable" style="overflow:auto;margin-top:10px"></div>
   <h3 style="margin-top:22px">Lotes confirmados recientemente</h3>
   <div id="invoiceBatchHistory" style="overflow:auto"></div>
   <div id="invoiceSummaryModal" class="hidden" style="position:fixed;inset:0;z-index:10020;background:rgba(0,0,0,.72);display:flex;align-items:center;justify-content:center;padding:14px">
     <div class="card" style="width:min(900px,100%);max-height:90vh;overflow:auto;background:var(--panel);box-shadow:var(--shadow)">
-      <div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">Confirmar facturación</h2><button class="ghost" onclick="closeInvoiceSummary()">Cerrar</button></div>
+      <div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">Detalles Factura</h2><button class="ghost" onclick="closeInvoiceSummary()">Cerrar</button></div>
       <p id="invoiceSummaryMeta" class="muted"></p>
       <div id="invoiceSummaryMetrics" class="grid" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px"></div>
       <h3>Fecha y datos de la factura global</h3>
       <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px">
         <label>Fecha y hora de expedición<input id="invoiceIssuedAt" type="datetime-local" step="1"></label>
         <label>Periodicidad<select id="invoicePeriodicity"><option value="01">Diaria</option><option value="02">Semanal</option><option value="03" selected>Quincenal</option><option value="04">Mensual</option></select></label>
-        <label>Mes(es)<select id="invoiceMonths"><option value="01">Enero</option><option value="02">Febrero</option><option value="03">Marzo</option><option value="04">Abril</option><option value="05">Mayo</option><option value="06">Junio</option><option value="07">Julio</option><option value="08">Agosto</option><option value="09">Septiembre</option><option value="10">Octubre</option><option value="11">Noviembre</option><option value="12">Diciembre</option></select></label>
+        <label>Clave del mes<select id="invoiceMonths"><option value="01">Enero</option><option value="02">Febrero</option><option value="03">Marzo</option><option value="04">Abril</option><option value="05">Mayo</option><option value="06">Junio</option><option value="07">Julio</option><option value="08">Agosto</option><option value="09">Septiembre</option><option value="10">Octubre</option><option value="11">Noviembre</option><option value="12">Diciembre</option></select></label>
         <label>Año<input id="invoiceYear" type="number" min="2020" max="2100"></label>
       </div>
       <h3>Emisor</h3>
@@ -374,10 +374,15 @@
         <label>Referencia de pago<input id="invoicePaymentReference" placeholder="Opcional"></label>
         <label>Banco<input id="invoiceBank" placeholder="Opcional"></label>
       </div>
+      <h3>Detalle del concepto para la factura</h3>
+      <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px">
+        <label>Descripción del concepto<input id="invoiceConceptDescription" value="VENTA CON ACT"></label>
+        <label>Clave de producto / servicio SAT<input id="invoiceConceptProductKey" value="01010101" inputmode="numeric" maxlength="8"></label>
+      </div>
       <label style="display:block;margin:12px 0">Folio interno / referencia (opcional)<input id="invoiceReference" placeholder="Referencia de control"></label>
       <h3>Detalle de operaciones incluidas</h3>
       <div id="invoiceSummaryRows" style="overflow:auto;max-height:38vh"></div>
-      <p class="muted">La vista previa no procesa ni bloquea ventas. Solo al confirmar se guardará el lote y las ventas quedarán marcadas como FACTURADAS.</p>
+      <p class="muted">La vista previa no procesa ni bloquea ventas. Solo al confirmar se guardará el lote y las ventas quedarán bloqueadas como PENDIENTES DE TIMBRADO.</p>
       <div class="row" style="justify-content:flex-end;flex-wrap:wrap"><button class="ghost" onclick="closeInvoiceSummary()">Volver</button><button type="button" class="ghost" onclick="openInvoicePrintablePreview()">Vista previa imprimible</button><button id="invoiceConfirmBtn" onclick="confirmInvoiceBatch()">Guardar lote y bloquear ventas</button></div>
       <div id="invoiceConfirmMsg" class="status"></div>
     </div>
@@ -3421,14 +3426,15 @@ function prepareInvoiceBatch(){
 
 function invoiceFiscalData(){
   const v=id=>document.getElementById(id)?.value?.trim()||'';
-  return {issued_at:new Date(v('invoiceIssuedAt')).toISOString(),periodicity:v('invoicePeriodicity'),months:v('invoiceMonths'),year:v('invoiceYear'),issuer_rfc:v('invoiceIssuerRfc').toUpperCase(),issuer_name:v('invoiceIssuerName').toUpperCase(),issuer_regime:v('invoiceIssuerRegime'),issuer_zip:v('invoiceIssuerZip'),receiver_rfc:'XAXX010101000',receiver_name:'PUBLICO EN GENERAL',receiver_regime:'616',receiver_zip:v('invoiceReceiverZip'),cfdi_use:'S01',payment_method:v('invoicePaymentMethod'),payment_form:v('invoicePaymentForm'),payment_terms:v('invoicePaymentTerms'),payment_reference:v('invoicePaymentReference'),bank:v('invoiceBank'),cfdi_type:'I'};
+  return {issued_at:new Date(v('invoiceIssuedAt')).toISOString(),periodicity:v('invoicePeriodicity'),months:v('invoiceMonths'),year:v('invoiceYear'),issuer_rfc:v('invoiceIssuerRfc').toUpperCase(),issuer_name:v('invoiceIssuerName').toUpperCase(),issuer_regime:v('invoiceIssuerRegime'),issuer_zip:v('invoiceIssuerZip'),receiver_rfc:'XAXX010101000',receiver_name:'PUBLICO EN GENERAL',receiver_regime:'616',receiver_zip:v('invoiceReceiverZip'),cfdi_use:'S01',payment_method:v('invoicePaymentMethod'),payment_form:v('invoicePaymentForm'),payment_terms:v('invoicePaymentTerms'),payment_reference:v('invoicePaymentReference'),bank:v('invoiceBank'),concept_description:v('invoiceConceptDescription')||'VENTA CON ACT',concept_product_service_key:v('invoiceConceptProductKey')||'01010101',cfdi_type:'I'};
 }
 function validateInvoiceFiscalData(){
   const d=invoiceFiscalData();
   if(!d.issued_at||isNaN(Date.parse(d.issued_at)))return 'Captura una fecha y hora de expedición válidas.';
   if(!d.issuer_rfc||!d.issuer_name||!d.issuer_regime||!/^\\d{5}$/.test(d.issuer_zip))return 'Completa RFC, razón social, régimen fiscal y código postal del emisor.';
   if(!/^\\d{5}$/.test(d.receiver_zip))return 'Captura el código postal fiscal que corresponda al domicilio del emisor para el receptor genérico.';
-  if(!d.periodicity||!d.months||!d.year||!d.payment_form)return 'Completa periodicidad, mes, año y forma de pago.';
+  if(!d.periodicity||!d.months||!d.year||!d.payment_method||!d.payment_form)return 'Completa clave del mes, periodicidad, año, método y forma de pago.';
+  if(d.concept_description!=='VENTA CON ACT'||d.concept_product_service_key!=='01010101')return 'El concepto debe conservar VENTA CON ACT y la clave SAT 01010101.';
   return '';
 }
 function openInvoicePrintablePreview(){
@@ -3443,7 +3449,7 @@ function openInvoicePrintablePreview(){
 \nfunction closeInvoiceSummary(){document.getElementById('invoiceSummaryModal')?.classList.add('hidden');}
 async function confirmInvoiceBatch(){
   if(invoiceBusy||!invoicePreparedSales.length)return;
-  const btn=document.getElementById('invoiceConfirmBtn'),msg=document.getElementById('invoiceConfirmMsg');invoiceBusy=true;btn.disabled=true;msg.textContent='Guardando lote y marcando las ventas como FACTURADAS…';
+  const btn=document.getElementById('invoiceConfirmBtn'),msg=document.getElementById('invoiceConfirmMsg');invoiceBusy=true;btn.disabled=true;msg.textContent='Guardando lote y bloqueando las ventas como PENDIENTES DE TIMBRADO…';
   try{
     const marketplace=document.getElementById('invoiceMarketplace').value;
     const payload=invoicePreparedSales.map(s=>({sale_id:s.sale_id,sale_date:s.sale_date,source_status:s.source_status,logistics:s.logistics,amount:Number(s.amount.toFixed(2)),currency:s.currency,detail:{...s.detail,items:s.items}}));
