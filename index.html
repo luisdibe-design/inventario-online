@@ -298,7 +298,7 @@
   </select></label>
   <label style="flex:1;min-width:160px">Desde<input id="from" type="date"></label>
   <label style="flex:1;min-width:160px">Hasta<input id="to" type="date"></label>
-  <label id="reportCustomerWrap" class="hidden" style="flex:1;min-width:200px">Cliente / Paquetería<select id="reportCustomer"><option value="">Todos los clientes</option></select></label>
+  <label id="reportCustomerWrap" class="hidden" style="flex:1;min-width:200px">Cliente / Paquetería<select id="reportCustomer" onfocus="loadReportCustomerOptions()" onclick="loadReportCustomerOptions()"><option value="">Todos los clientes</option></select></label>
   <label id="mlReportLogisticsWrap" class="hidden" style="flex:1;min-width:180px">Logística<select id="mlReportLogistics"><option value="">Todas (Full + Drop Off)</option><option value="fulfillment">Full</option><option value="xd_drop_off">Drop Off</option><option value="drop_off">Drop Off (tipo alternativo)</option></select></label>
 </div>
 <div id="mlReportNotice" class="status hidden">Este reporte consulta únicamente pedidos de Mercado Libre entregados en la base Bikebeat. No incluye cancelados, devoluciones ni pedidos en tránsito. Si faltan precios en la vista de Supabase, se mostrarán en blanco, no como $0.</div>
@@ -2408,6 +2408,7 @@ function reportTypeChanged(){
   const isAmazonSales=type==='amazon_sales';
   const isMovementReport=type==='out'||type==='in';
   document.getElementById('reportCustomerWrap').classList.toggle('hidden',!isMovementReport);
+  if(isMovementReport)loadReportCustomerOptions();
   document.getElementById('from').disabled=isInventory;
   document.getElementById('to').disabled=isInventory;
   document.getElementById('mlReportLogisticsWrap').classList.toggle('hidden',!isMlDelivered);
@@ -2502,11 +2503,15 @@ window.reconcileMlDeliveredReport = async function(){
 
 async function loadReportCustomerOptions(){
   const select=document.getElementById('reportCustomer');if(!select)return;
+  if(select.dataset.loading==='1')return;
+  select.dataset.loading='1';
   const keep=select.value;
   const {data,error}=await supa.from('customers').select('id,name').order('name');
-  if(error){document.getElementById('reportMsg').textContent='No se pudo cargar la lista de clientes: '+error.message;return}
-  select.innerHTML='<option value="">Todos los clientes</option>'+(data||[]).map(c=>'<option value="'+esc(c.id)+'">'+esc(c.name)+'</option>').join('');
-  if(keep&&(data||[]).some(c=>c.id===keep))select.value=keep;
+  select.dataset.loading='0';
+  if(error){select.innerHTML='<option value="">No se pudo cargar la lista</option>';document.getElementById('reportMsg').textContent='No se pudo cargar la lista de clientes: '+esc(error.message);return}
+  const customers=data||[];
+  select.innerHTML='<option value="">Todos los clientes</option>'+customers.map(c=>'<option value="'+esc(c.id)+'">'+esc(c.name)+'</option>').join('');
+  if(keep&&customers.some(c=>c.id===keep))select.value=keep;
 }
 async function report(){
   const type=document.getElementById('reportType').value, range=reportDateRange(), out=document.getElementById('reportOut'), msg=document.getElementById('reportMsg');
