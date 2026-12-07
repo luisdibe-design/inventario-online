@@ -265,7 +265,7 @@
 <h2>Kits virtuales <span class="base-screen-label" data-base-label></span></h2>
 <p class="muted">Configura cada kit y sus SKU físicos. Las cantidades pueden ser distintas por componente. Los precios de compra y venta se calculan en tiempo real sumando el precio actual de cada SKU multiplicado por sus piezas; no necesitas actualizar el precio del SKU virtual. El cálculo no modifica los precios guardados de los productos ni las publicaciones de Mercado Libre.</p>
 <div class="editbox"><h3 style="margin-top:0">Configurar kit</h3>
-<label>Producto que representa el kit<select id="kitProductSelect"><option value="">Cargando productos…</option></select></label>
+<label>Producto que representa el kit<input id="kitProductSearch" type="search" autocomplete="off" placeholder="Buscar por SKU, nombre o código de barras…" oninput="searchKitProduct(this)" onfocus="searchKitProduct(this)" aria-label="Buscar producto que representa el kit"><input type="hidden" id="kitProductSelect"><div id="kitProductMatches" style="position:relative;z-index:8"></div><small id="kitProductSelected" class="muted">Escribe para buscar o despliega la lista al seleccionar este campo.</small></label>
 <label style="display:block;margin-top:10px">Notas (opcional)<input id="kitRecipeNotes" placeholder="Ej. kit de 3 productos para publicación ML"></label>
 <div class="row" style="margin-top:12px;align-items:center;justify-content:space-between"><h3 style="margin:0">Componentes del kit</h3><button type="button" class="ghost" onclick="addKitComponentRow()">+ Agregar SKU componente</button></div>
 <div id="kitComponentsEditor" style="margin-top:8px"></div>
@@ -722,16 +722,14 @@ let kitModuleProducts=[];
 let kitEditingRecipeId=null;
 let kitComponentRowCounter=0;
 function kitEsc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
-async function fetchAllKitProducts(){let all=[],from=0,step=1000;while(true){const {data,error}=await supa.from('products').select('id,sku,name,stock,active,purchase_price,sale_price').order('name').range(from,from+step-1);if(error)throw error;all=all.concat(data||[]);if(!data||data.length<step)break;from+=step;}return all}
+async function fetchAllKitProducts(){let all=[],from=0,step=1000;while(true){const {data,error}=await supa.from('products').select('id,sku,name,barcode,stock,active,purchase_price,sale_price').order('name').range(from,from+step-1);if(error)throw error;all=all.concat(data||[]);if(!data||data.length<step)break;from+=step;}return all}
 async function loadKitModule(){
  const status=document.getElementById('kitRecipesStatus');if(!status)return;
  status.textContent='Cargando productos, recetas y reservas activas de '+activeBaseName()+'…';
  try{
   kitModuleProducts=await fetchAllKitProducts();
-  const select=document.getElementById('kitProductSelect');
-  const old=select.value;
-  select.innerHTML='<option value="">Selecciona el SKU que representa el kit</option>'+kitModuleProducts.map(p=>`<option value="${kitEsc(p.id)}">${kitEsc(p.sku||'Sin SKU')} · ${kitEsc(p.name)}${p.active===false?' (INACTIVO)':''}</option>`).join('');
-  if(old&&kitModuleProducts.some(p=>p.id===old))select.value=old;
+  const old=document.getElementById('kitProductSelect')?.value||'';
+  if(old&&kitModuleProducts.some(p=>p.id===old))setKitProductSelection(old);
   if(!document.querySelector('#kitComponentsEditor .kit-component-row'))addKitComponentRow();
   const {data:recipes,error}=await supa.from('kit_recipes').select('id,kit_product_id,active,notes').eq('base_key',activeBaseKey).order('created_at',{ascending:false});
   if(error)throw error;
@@ -759,9 +757,7 @@ async function loadKitModule(){
   status.textContent=`Base ${activeBaseName()}: ${kitModuleProducts.length} productos consultados y ${(recipes||[]).length} receta(s). Kits calculados restando ${(reservations||[]).length} reservas activas y 1 pieza de seguridad por componente. La consulta no modifica existencias.`;
  }catch(e){console.error('KIT_MODULE_LOAD',e);status.textContent='No se pudo cargar el módulo: '+(e?.message||String(e));}
 }
-function kitComponentLabel(product){
- return product?`${product.sku||'Sin SKU'} · ${product.name} (stock: ${Number(product.stock||0)})`:'';
-}
+function kitComponentLabel(product){return product?`${kitProductOptionLabel(product)} (stock: ${Number(product.stock||0)})`:'';}
 function addKitComponentRow(productId='',quantity=1){
  const host=document.getElementById('kitComponentsEditor');if(!host)return;
  const id=++kitComponentRowCounter;
@@ -777,16 +773,30 @@ function addKitComponentRow(productId='',quantity=1){
  <button type="button" class="ghost" onclick="this.closest('.kit-component-row').remove()">Quitar</button>`;
  host.appendChild(row);
 }
+function kitProductMatches(query){
+ const q=String(query||'').trim().toLocaleLowerCase('es-MX');
+ return kitModuleProducts.filter(p=>p.active!==false&&(!q||[p.sku,p.name,p.barcode].some(v=>String(v||'').toLocaleLowerCase('es-MX').includes(q)))).sort((a,b)=>String(a.name||'').localeCompare(String(b.name||''),'es-MX',{sensitivity:'base'})||String(a.sku||'').localeCompare(String(b.sku||''),'es-MX',{sensitivity:'base'}));
+}
+function kitProductOptionLabel(p){return `${p.sku||'Sin SKU'} · ${p.name||'Sin nombre'}${p.barcode?' · Código: '+p.barcode:''}`;}
+function searchKitProduct(input){
+ const out=document.getElementById('kitProductMatches'),hidden=document.getElementById('kitProductSelect'),selected=document.getElementById('kitProductSelected');if(!out||!hidden)return;
+ hidden.value='';if(selected)selected.textContent='Selecciona un producto de la lista.';
+ const matches=kitProductMatches(input?.value||'');
+ if(!matches.length){out.innerHTML='<div class="status">No se encontraron productos activos.</div>';return;}
+ out.innerHTML='<div class="card" style="max-height:260px;overflow:auto;padding:6px;margin-top:4px">'+matches.slice(0,60).map(p=>`<button type="button" class="ghost" style="display:block;width:100%;text-align:left;margin:2px 0" onclick="chooseKitProduct('${kitEsc(p.id)}')">${kitEsc(kitProductOptionLabel(p))} <small>(stock: ${Number(p.stock||0)})</small></button>`).join('')+'</div>'+(matches.length>60?'<small class="muted">Mostrando los primeros 60. Escribe para filtrar.</small>':'');
+}
+function setKitProductSelection(productId){
+ const p=kitModuleProducts.find(x=>x.id===productId),hidden=document.getElementById('kitProductSelect'),input=document.getElementById('kitProductSearch'),out=document.getElementById('kitProductMatches'),selected=document.getElementById('kitProductSelected');if(!p||!hidden||!input)return;
+ hidden.value=p.id;input.value=kitProductOptionLabel(p);if(out)out.innerHTML='';if(selected)selected.textContent=`Seleccionado: ${kitProductOptionLabel(p)}`;
+}
+function chooseKitProduct(productId){setKitProductSelection(productId)}
 function searchKitComponent(input){
  const row=input?.closest('.kit-component-row');if(!row)return;
  const hidden=row.querySelector('.kit-component-product'),out=row.querySelector('.kit-component-matches'),selected=row.querySelector('.kit-component-selected');
- const q=String(input.value||'').trim().toLocaleLowerCase('es-MX');
- hidden.value='';
- if(selected)selected.textContent='Selecciona una coincidencia para asignar el SKU.';
- if(!q){out.innerHTML='';return;}
- const matches=kitModuleProducts.filter(p=>p.active!==false&&[p.sku,p.name].some(v=>String(v||'').toLocaleLowerCase('es-MX').includes(q))).slice(0,30);
+ const q=String(input.value||'').trim().toLocaleLowerCase('es-MX');hidden.value='';if(selected)selected.textContent='Selecciona una coincidencia para asignar el SKU.';
+ const matches=kitProductMatches(q);
  if(!matches.length){out.innerHTML='<div class="status">No se encontraron productos activos.</div>';return;}
- out.innerHTML='<div class="card" style="max-height:240px;overflow:auto;padding:6px;margin-top:4px">'+matches.map(p=>`<button type="button" class="ghost" style="display:block;width:100%;text-align:left;margin:2px 0" onclick="chooseKitComponent(this,'${kitEsc(p.id)}')">${kitEsc(p.sku||'Sin SKU')} · ${kitEsc(p.name)} <small>(stock: ${Number(p.stock||0)})</small></button>`).join('')+'</div>';
+ out.innerHTML='<div class="card" style="max-height:240px;overflow:auto;padding:6px;margin-top:4px">'+matches.slice(0,60).map(p=>`<button type="button" class="ghost" style="display:block;width:100%;text-align:left;margin:2px 0" onclick="chooseKitComponent(this,'${kitEsc(p.id)}')">${kitEsc(kitProductOptionLabel(p))} <small>(stock: ${Number(p.stock||0)})</small></button>`).join('')+'</div>'+(matches.length>60?'<small class="muted">Mostrando los primeros 60. Escribe para filtrar.</small>':'');
 }
 function chooseKitComponent(button,productId){
  const row=button?.closest('.kit-component-row');if(!row)return;
@@ -796,11 +806,11 @@ function chooseKitComponent(button,productId){
  row.querySelector('.kit-component-matches').innerHTML='';
  row.querySelector('.kit-component-selected').textContent=`Seleccionado: ${product.sku||'Sin SKU'} · ${product.name}`;
 }
-function resetKitEditor(){kitEditingRecipeId=null;document.getElementById('kitProductSelect').value='';document.getElementById('kitRecipeNotes').value='';document.getElementById('kitComponentsEditor').innerHTML='';document.getElementById('kitEditorStatus').textContent='';addKitComponentRow();}
+function resetKitEditor(){kitEditingRecipeId=null;document.getElementById('kitProductSelect').value='';document.getElementById('kitProductSearch').value='';document.getElementById('kitProductMatches').innerHTML='';document.getElementById('kitProductSelected').textContent='Escribe para buscar o despliega la lista al seleccionar este campo.';document.getElementById('kitRecipeNotes').value='';document.getElementById('kitComponentsEditor').innerHTML='';document.getElementById('kitEditorStatus').textContent='';addKitComponentRow();}
 async function editKitRecipe(id){
  const status=document.getElementById('kitEditorStatus');status.textContent='Cargando receta…';
  try{const {data:recipe,error}=await supa.from('kit_recipes').select('id,kit_product_id,active,notes').eq('id',id).single();if(error)throw error;const {data:comps,error:ce}=await supa.from('kit_recipe_components').select('component_product_id,quantity').eq('recipe_id',id);if(ce)throw ce;
-  kitEditingRecipeId=id;document.getElementById('kitProductSelect').value=recipe.kit_product_id;document.getElementById('kitRecipeNotes').value=recipe.notes||'';const host=document.getElementById('kitComponentsEditor');host.innerHTML='';(comps||[]).forEach(c=>addKitComponentRow(c.component_product_id,c.quantity));if(!(comps||[]).length)addKitComponentRow();status.textContent='Editando receta existente. Al guardar se actualizarán sus componentes; el inventario no se modifica.';document.getElementById('kitProductSelect').scrollIntoView({behavior:'smooth',block:'center'});
+  kitEditingRecipeId=id;setKitProductSelection(recipe.kit_product_id);document.getElementById('kitRecipeNotes').value=recipe.notes||'';const host=document.getElementById('kitComponentsEditor');host.innerHTML='';(comps||[]).forEach(c=>addKitComponentRow(c.component_product_id,c.quantity));if(!(comps||[]).length)addKitComponentRow();status.textContent='Editando receta existente. Al guardar se actualizarán sus componentes; el inventario no se modifica.';document.getElementById('kitProductSearch').scrollIntoView({behavior:'smooth',block:'center'});
  }catch(e){status.textContent='No se pudo abrir la receta: '+(e?.message||String(e));}
 }
 async function saveKitRecipe(){
