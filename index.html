@@ -2424,7 +2424,8 @@ function reportTypeChanged(){
 }
 function reportLabel(type){return ({inventory:'Inventario por producto',out:'Reporte de movimientos — salidas',in:'Reporte de movimientos — entradas',merma:'Reporte de mermas',good_return:'Reporte de devoluciones en buen estado',amazon_sales:'Amazon — ventas históricas (Bikebeat)',ml_delivered:'Mercado Libre — ventas entregadas (Bikebeat)'})[type]||'Reporte'}
 function reportDateRange(){return {from:document.getElementById('from').value,to:document.getElementById('to').value}}
-function formatReportDate(v){const s=String(v||'');if(!s)return '';const m=s.match(/^(\d{4})-(\d{2})-(\d{2})/);return m?`${m[3]}/${m[2]}/${m[1].slice(-2)}`:s}
+function formatReportDate(v){const s=String(v||'');if(!s)return '';if(/^\d{4}-\d{2}-\d{2}[T ]/.test(s)){const d=new Date(s);if(!Number.isNaN(d.getTime()))return d.toLocaleDateString('es-MX',{timeZone:'America/Mexico_City',day:'2-digit',month:'2-digit',year:'2-digit'});}const m=s.match(/^(\d{4})-(\d{2})-(\d{2})/);return m?m[3]+'/'+m[2]+'/'+m[1].slice(-2):s}
+function reportLocalDateBounds(from,to){const start=new Date(from+'T00:00:00');const end=new Date(to+'T00:00:00');end.setDate(end.getDate()+1);return {start:start.toISOString(),end:end.toISOString()}}
 function setReportReady(rows,headers,title){currentReportRows=rows;currentReportHeaders=headers;currentReportTitle=title;document.getElementById('exportExcelBtn').disabled=!rows.length;document.getElementById('exportPdfBtn').disabled=!rows.length}
 let reportSortColumn=-1;
 let reportSortAscending=true;
@@ -2571,11 +2572,9 @@ async function report(){
   }else if(type==='out'||type==='in'){
     if(!range.from||!range.to){msg.textContent='Selecciona las fechas Desde y Hasta.';return}
     const dbType=type==='out'?'salida':'entrada';
-    // Usar un rango semiabierto: incluye todo el día final, aunque movement_date tenga hora.
-    const endExclusive=new Date(range.to+'T00:00:00');
-    endExclusive.setDate(endExclusive.getDate()+1);
-    const endExclusiveISODate=`${endExclusive.getFullYear()}-${String(endExclusive.getMonth()+1).padStart(2,'0')}-${String(endExclusive.getDate()).padStart(2,'0')}`;
-    const {data,error}=await supa.from('movements').select('id,movement_date,type,quantity,unit_price,order_ref,reference,channel,notes,customer_id,supplier_id,products(name,sku,barcode),suppliers(name),customers(name)').eq('type',dbType).gte('movement_date',range.from+'T00:00:00').lt('movement_date',endExclusiveISODate+'T00:00:00').order('movement_date',{ascending:false}).limit(5000);
+    // movement_date es timestamptz: convertir medianoche local a UTC para filtrar días de México.
+    const bounds=reportLocalDateBounds(range.from,range.to);
+    const {data,error}=await supa.from('movements').select('id,movement_date,type,quantity,unit_price,order_ref,reference,channel,notes,customer_id,supplier_id,products(name,sku,barcode),suppliers(name),customers(name)').eq('type',dbType).gte('movement_date',bounds.start).lt('movement_date',bounds.end).order('movement_date',{ascending:false}).limit(5000);
     if(error){msg.textContent='Error: '+error.message;return}
     const movementRows=data||[];
     // Los consumos automáticos de componentes usan KIT-COMPONENTE-<id del movimiento principal>.
