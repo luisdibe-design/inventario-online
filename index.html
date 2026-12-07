@@ -925,6 +925,14 @@ async function loadCancellations(){const status=document.getElementById('cancelS
 function renderCancellations(){const out=document.getElementById('cancelRows');if(!out)return;const q=(document.getElementById('cancelSearch')?.value||'').trim().toLowerCase();const rows=cancellationRowsCache.filter(r=>{const items=Array.isArray(r.items_detail)?r.items_detail:[];const text=[r.order_id,r.shipment_id,r.pack_id,...items.flatMap(x=>[x.ml_sku,x.inventory_sku,x.ml_title,x.inventory_product_name])].join(' ').toLowerCase();return !q||text.includes(q)});if(!rows.length){out.innerHTML='<p class="muted">No hay cancelaciones que coincidan con los filtros.</p>';return}out.innerHTML=`<div style="overflow-x:auto"><table class="table"><thead><tr><th>Fecha cancelación/detección</th><th>Plataforma</th><th>Pedido</th><th>Envío</th><th>Paquete</th><th>SKU / producto</th><th>Cantidad</th><th>Estado</th></tr></thead><tbody>${rows.map(r=>{const items=Array.isArray(r.items_detail)?r.items_detail:[];const products=items.map(x=>`${x.inventory_sku||x.ml_sku||'—'} · ${x.inventory_product_name||x.ml_title||'Producto'}`).join('<br>')||'Sin detalle';const qty=items.reduce((n,x)=>n+Number(x.quantity||0),0);return `<tr><td>${escapeMLHtml(String(cancellationTimestamp(r)).replace('T',' ').slice(0,19))}</td><td>Mercado Libre · Drop Off</td><td>${escapeMLHtml(r.order_id||'—')}</td><td>${escapeMLHtml(r.shipment_id||'—')}</td><td>${escapeMLHtml(r.pack_id||'—')}</td><td>${products}</td><td>${qty}</td><td>Cancelado</td></tr>`}).join('')}</tbody></table></div><p class="muted">${rows.length} registro(s). Esta pantalla es de consulta y exportación; no modifica existencias ni movimientos.</p>`}
 function exportCancellationsExcel(){if(!cancellationRowsCache.length){alert('No hay cancelaciones para exportar.');return}if(!window.XLSX){alert('No está disponible el componente de Excel.');return}const rows=cancellationRowsCache.map(r=>{const items=Array.isArray(r.items_detail)?r.items_detail:[];return {'Fecha cancelación/detección':cancellationTimestamp(r),'Plataforma':'Mercado Libre','Logística':'Drop Off','Pedido':r.order_id||'','Envío':r.shipment_id||'','Paquete':r.pack_id||'','SKU':items.map(x=>x.inventory_sku||x.ml_sku||'').join(', '),'Producto':items.map(x=>x.inventory_product_name||x.ml_title||'').join(', '),'Cantidad':items.reduce((n,x)=>n+Number(x.quantity||0),0),'Estado':'Cancelado','Resultado inventario':r.inventory_result||'','Observación':r.error_reason||''}});const ws=XLSX.utils.json_to_sheet(rows);const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Cancelaciones');XLSX.writeFile(wb,`Cancelaciones_${localDate()}.xlsx`)}
 document.addEventListener('DOMContentLoaded',()=>{const d=localDate();['cancelFrom','cancelTo'].forEach(id=>{const el=document.getElementById(id);if(el&&!el.value)el.value=d})});
+
+document.addEventListener('DOMContentLoaded',()=>{
+  const now=new Date(),first=new Date(now.getFullYear(),now.getMonth(),1);
+  const from=document.getElementById('invoiceFrom'),to=document.getElementById('invoiceTo');
+  if(from&&!from.value)from.value=invoiceLocalDate(first);
+  if(to&&!to.value)to.value=invoiceLocalDate(now);
+});
+
 function openInvoicingScreen(){
   try{
     const screens=['dashboard','products','move','suppliers','reports','invoicing','returns','users','mlListings','kits','fullInbound','amazonMappings','cancellations'];
@@ -3367,7 +3375,23 @@ function invoiceMoney(v){return '$'+Number(v||0).toLocaleString('es-MX',{minimum
 function invoiceEndExclusive(day){const d=new Date(day+'T00:00:00');d.setDate(d.getDate()+1);return invoiceLocalDate(d)}
 async function invoiceFetchAll(query){let all=[];for(let offset=0;offset<50000;offset+=1000){const r=await Promise.race([query.range(offset,offset+999),new Promise((_,reject)=>setTimeout(()=>reject(new Error('La consulta tardó más de 30 segundos. Verifica la conexión e inténtalo de nuevo.')),30000))]);if(r.error)throw r.error;all.push(...(r.data||[]));if(!r.data||r.data.length<1000)break;}return all}
 function invoiceDetailsSummary(items){return (items||[]).map(x=>`${x.sku||'Sin SKU'} · ${x.name||x.description||'Producto'} · ${Number(x.quantity||0)} pza(s)`).join('<br>')}
+
 async function loadInvoiceSales(){
+  const from=document.getElementById('invoiceFrom'),to=document.getElementById('invoiceTo');
+  const msg=document.getElementById('invoiceSalesMsg'),btn=document.getElementById('invoiceLoadBtn');
+  const now=new Date(),first=new Date(now.getFullYear(),now.getMonth(),1);
+  if(from&&!from.value)from.value=invoiceLocalDate(first);
+  if(to&&!to.value)to.value=invoiceLocalDate(now);
+  if(window.invoiceSalesLoading){if(msg)msg.textContent='La consulta anterior sigue activa. Espera o recarga la pantalla.';return;}
+  window.invoiceSalesLoading=true;
+  if(btn)btn.disabled=true;
+  if(msg)msg.textContent='Consultando ventas…';
+  try{await loadInvoiceSalesInternal();}
+  catch(e){console.error('INVOICE_SALES_FATAL',e);if(msg)msg.textContent='Error al iniciar la consulta: '+(e?.message||String(e));}
+  finally{window.invoiceSalesLoading=false;if(btn)btn.disabled=false;}
+}
+
+async function loadInvoiceSalesInternal(){
   const loadBtn=document.getElementById('invoiceLoadBtn');
   const msg=document.getElementById('invoiceSalesMsg'),out=document.getElementById('invoiceSalesTable');
   const fromEl=document.getElementById('invoiceFrom'),toEl=document.getElementById('invoiceTo');
@@ -3375,10 +3399,8 @@ async function loadInvoiceSales(){
   if(fromEl&&!fromEl.value)fromEl.value=invoiceLocalDate(first);
   if(toEl&&!toEl.value)toEl.value=today;
   if(msg)msg.textContent='Iniciando consulta de ventas…';
-  if(window.invoiceSalesLoading){if(msg)msg.textContent='La consulta ya está en curso. Espera un momento…';return;}
-  window.invoiceSalesLoading=true;
   if(loadBtn)loadBtn.disabled=true;
-  if(!msg){window.invoiceSalesLoading=false;if(loadBtn)loadBtn.disabled=false;return;}
+  if(!msg){if(loadBtn)loadBtn.disabled=false;return;}
   if(invoiceBusy){msg.textContent='Espera a que termine la operación actual.';window.invoiceSalesLoading=false;if(loadBtn)loadBtn.disabled=false;return;}
   if(activeBaseKey!=='bikebeat'){msg.textContent='Cambia a la base BIKEBEAT para consultar ventas de marketplaces.';out.innerHTML='';window.invoiceSalesLoading=false;if(loadBtn)loadBtn.disabled=false;return;}
   const marketplace=document.getElementById('invoiceMarketplace').value;
@@ -3418,7 +3440,7 @@ async function loadInvoiceSales(){
     renderInvoiceSales();
     msg.textContent=`${invoiceSalesCache.length} venta(s) disponibles. Las ya facturadas se excluyeron automáticamente.`;
     await loadInvoiceBatchHistory();
-  }catch(e){console.error('INVOICE SALES',e);msg.textContent='No se pudieron consultar las ventas: '+(e?.message||String(e));out.innerHTML='<div class="status">Error al consultar. Revisa el mensaje anterior e inténtalo de nuevo.</div>';}finally{window.invoiceSalesLoading=false;if(loadBtn)loadBtn.disabled=false;}
+  }catch(e){console.error('INVOICE SALES',e);msg.textContent='No se pudieron consultar las ventas: '+(e?.message||String(e));out.innerHTML='<div class="status">Error al consultar. Revisa el mensaje anterior e inténtalo de nuevo.</div>';}finally{if(loadBtn)loadBtn.disabled=false;}
 }
 function renderInvoiceSales(){
   const out=document.getElementById('invoiceSalesTable'),metrics=document.getElementById('invoiceSalesMetrics'),btn=document.getElementById('invoicePrepareBtn');
