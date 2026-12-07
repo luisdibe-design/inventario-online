@@ -3489,8 +3489,8 @@ function invoiceFiscalData(){
 function validateInvoiceFiscalData(){
   const d=invoiceFiscalData();
   if(!d.issued_at||isNaN(Date.parse(d.issued_at)))return 'Captura una fecha y hora de expedición válidas.';
-  if(!d.issuer_rfc||!d.issuer_name||!d.issuer_regime||!/^\\d{5}$/.test(d.issuer_zip))return 'Completa RFC, razón social, régimen fiscal y código postal del emisor.';
-  if(!/^\\d{5}$/.test(d.receiver_zip))return 'Captura el código postal fiscal que corresponda al domicilio del emisor para el receptor genérico.';
+  if(!d.issuer_rfc||!d.issuer_name||!d.issuer_regime||!/^\d{5}$/.test(d.issuer_zip))return 'Completa RFC, razón social, régimen fiscal y código postal del emisor.';
+  if(!/^\d{5}$/.test(d.receiver_zip))return 'Captura el código postal fiscal que corresponda al domicilio del emisor para el receptor genérico.';
   if(!d.periodicity||!d.months||!d.year||!d.payment_method||!d.payment_form)return 'Completa clave del mes, periodicidad, año, método y forma de pago.';
   if(d.concept_description!=='VENTA CON ACT'||d.concept_product_service_key!=='01010101')return 'El concepto debe conservar VENTA CON ACT y la clave SAT 01010101.';
   return '';
