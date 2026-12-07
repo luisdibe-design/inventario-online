@@ -132,7 +132,7 @@
 <div class="row" style="align-items:center"><button type="button" id="mlSyncWorkerPreviewBtn" onclick="previewInventorySyncWorker()">Ejecutar simulación controlada</button><button type="button" id="mlSyncWorkerApplyBtn" onclick="applyInventorySyncWorkerSingle()">Procesar prueba real del SKU seleccionado</button><span id="mlSyncWorkerStatus" class="muted" role="status"></span></div>
 <div id="mlSyncWorkerResults" style="margin-top:10px;overflow-x:auto"></div>
 </details>
-<div class="tabs dashboard-tabs"><button data-role-tab="products" onclick="tab('products')">Productos</button><button data-role-tab="move" onclick="tab('move')">Movimientos</button><button data-role-tab="suppliers" onclick="tab('suppliers')">Proveedores/Clientes</button><button data-role-tab="reports" onclick="tab('reports')">Reportes</button><button data-role-tab="returns" onclick="tab('returns')">Devoluciones</button><button data-role-tab="mlListings" onclick="tab('mlListings')">Publicaciones ML</button><button data-role-tab="cancellations" onclick="tab('cancellations')">Cancelaciones</button><button data-role-tab="kits" onclick="tab('kits')">Kits virtuales</button><button data-role-tab="fullInbound" onclick="tab('fullInbound')">Consulta de envío Full entrante</button><button data-role-tab="amazonMappings" onclick="tab('amazonMappings')">Asociaciones Amazon</button><button data-role-tab="amazonAlerts" onclick="tab('amazonAlerts')">Alertas pedidos Amazon</button></div>
+<div class="tabs dashboard-tabs"><button data-role-tab="products" onclick="tab('products')">Productos</button><button data-role-tab="move" onclick="tab('move')">Movimientos</button><button data-role-tab="suppliers" onclick="tab('suppliers')">Proveedores/Clientes</button><button data-role-tab="reports" onclick="tab('reports')">Reportes</button><button data-role-tab="invoicing" onclick="tab('invoicing')">Facturación de ventas</button><button data-role-tab="returns" onclick="tab('returns')">Devoluciones</button><button data-role-tab="mlListings" onclick="tab('mlListings')">Publicaciones ML</button><button data-role-tab="cancellations" onclick="tab('cancellations')">Cancelaciones</button><button data-role-tab="kits" onclick="tab('kits')">Kits virtuales</button><button data-role-tab="fullInbound" onclick="tab('fullInbound')">Consulta de envío Full entrante</button><button data-role-tab="amazonMappings" onclick="tab('amazonMappings')">Asociaciones Amazon</button><button data-role-tab="amazonAlerts" onclick="tab('amazonAlerts')">Alertas pedidos Amazon</button></div>
 </div></section>
 <section id="amazonMappings" class="card hidden app-screen">
 <div class="screen-nav"><button type="button" class="ghost" onclick="tab('dashboard')">← Dashboard</button></div>
@@ -312,7 +312,45 @@
 <div id="reportMsg"></div>
 <div id="reportOut" style="margin-top:12px"></div>
 </section>
-<section id="returns" class="card hidden app-screen"><div class="screen-nav"><button type="button" class="ghost" onclick="tab('dashboard')">← Dashboard</button></div>
+
+<section id="invoicing" class="card hidden app-screen">
+  <div class="screen-nav"><button type="button" class="ghost" onclick="tab('dashboard')">← Dashboard</button></div>
+  <h2>Facturación de ventas <span class="base-screen-label" data-base-label></span></h2>
+  <p class="muted">Selecciona un marketplace y un periodo. Solo se muestran ventas disponibles para facturar; las ventas confirmadas en un lote quedan marcadas como FACTURADAS y no vuelven a aparecer.</p>
+  <div class="row" style="align-items:end">
+    <label style="flex:1;min-width:190px">Cliente / Marketplace
+      <select id="invoiceMarketplace" onchange="loadInvoiceSales()">
+        <option value="amazon">Amazon (Easy Ship, Flex y Full)</option>
+        <option value="mercadolibre">Mercado Libre (Full y Drop Off)</option>
+        <option value="tiktok">TikTok Shop</option>
+      </select>
+    </label>
+    <label style="flex:1;min-width:150px">Desde<input id="invoiceFrom" type="date"></label>
+    <label style="flex:1;min-width:150px">Hasta<input id="invoiceTo" type="date"></label>
+    <button type="button" onclick="loadInvoiceSales()">Consultar ventas</button>
+  </div>
+  <div id="invoiceSalesMsg" class="status" role="status"></div>
+  <div id="invoiceSalesMetrics" class="grid" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:10px 0"></div>
+  <div class="row" style="justify-content:space-between;align-items:center">
+    <label style="display:flex;align-items:center;gap:8px"><input id="invoiceSelectAll" type="checkbox" onchange="toggleAllInvoiceSales(this.checked)" style="width:auto"> Seleccionar todas las ventas visibles</label>
+    <button type="button" id="invoicePrepareBtn" onclick="prepareInvoiceBatch()" disabled>Procesar ventas seleccionadas</button>
+  </div>
+  <div id="invoiceSalesTable" style="overflow:auto;margin-top:10px"></div>
+  <h3 style="margin-top:22px">Lotes confirmados recientemente</h3>
+  <div id="invoiceBatchHistory" style="overflow:auto"></div>
+  <div id="invoiceSummaryModal" class="hidden" style="position:fixed;inset:0;z-index:10020;background:rgba(0,0,0,.72);display:flex;align-items:center;justify-content:center;padding:14px">
+    <div class="card" style="width:min(900px,100%);max-height:90vh;overflow:auto;background:var(--panel);box-shadow:var(--shadow)">
+      <div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">Confirmar facturación</h2><button class="ghost" onclick="closeInvoiceSummary()">Cerrar</button></div>
+      <p id="invoiceSummaryMeta" class="muted"></p>
+      <div id="invoiceSummaryMetrics" class="grid" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px"></div>
+      <label style="display:block;margin:12px 0">Folio de factura (opcional)<input id="invoiceReference" placeholder="Captura el folio si ya lo tienes"></label>
+      <div id="invoiceSummaryRows" style="overflow:auto;max-height:38vh"></div>
+      <p class="muted">Al confirmar, estas ventas quedarán registradas como FACTURADAS y ya no estarán disponibles para otro lote.</p>
+      <div class="row" style="justify-content:flex-end"><button class="ghost" onclick="closeInvoiceSummary()">Volver</button><button id="invoiceConfirmBtn" onclick="confirmInvoiceBatch()">Confirmar y marcar como facturadas</button></div>
+      <div id="invoiceConfirmMsg" class="status"></div>
+    </div>
+  </div>
+</section>\n<section id="returns" class="card hidden app-screen"><div class="screen-nav"><button type="button" class="ghost" onclick="tab('dashboard')">← Dashboard</button></div>
 <h2>Devolucion <span class="base-screen-label" data-base-label></span></h2>
 <p class="muted">Registra productos por escaneo o buscando por SKU, código de barras o descripción. La <b>merma</b> solo queda registrada. La <b>devolución en buen estado</b> se suma automáticamente al inventario.</p>
 <div class="row">
@@ -521,7 +559,7 @@ async function applyInterbaseTransfer(transfer,qty,movementDate,orderRef){
 
 function localDate(){const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`}
 function dateFolioPrefix(dateStr){const parts=String(dateStr||localDate()).split('-');if(parts.length===3)return `${parts[2]}${parts[1]}${parts[0].slice(-2)}`;const d=new Date(dateStr||Date.now());return `${String(d.getDate()).padStart(2,'0')}${String(d.getMonth()+1).padStart(2,'0')}${String(d.getFullYear()).slice(-2)}`}
-function canTab(id){const r=profile?.role||'consulta';if(id==='dashboard')return true;if(id==='mlListings'||id==='kits'||id==='fullInbound'||id==='amazonMappings')return r==='admin';if(id==='users')return r==='admin';if(id==='suppliers')return r==='admin'||r==='almacen';if(id==='move')return r==='admin'||r==='almacen'||r==='ventas';if(id==='returns')return r==='admin'||r==='almacen';if(id==='products')return true;if(id==='reports')return true;if(id==='cancellations')return r==='admin'||r==='consulta'||r==='ventas'||r==='almacen';return false}
+function canTab(id){const r=profile?.role||'consulta';if(id==='dashboard')return true;if(id==='mlListings'||id==='kits'||id==='fullInbound'||id==='amazonMappings')return r==='admin';if(id==='users')return r==='admin';if(id==='suppliers')return r==='admin'||r==='almacen';if(id==='move')return r==='admin'||r==='almacen'||r==='ventas';if(id==='returns')return r==='admin'||r==='almacen';if(id==='products')return true;if(id==='reports'||id==='invoicing')return true;if(id==='cancellations')return r==='admin'||r==='consulta'||r==='ventas'||r==='almacen';return false}
 function isAdminSession(){return profile?.role==='admin'}
 function moneyMX(v){return '$'+Number(v||0).toLocaleString('es-MX',{minimumFractionDigits:2,maximumFractionDigits:2})}
 async function calculateInventorySaleValue(){
@@ -850,7 +888,7 @@ async function loadCancellations(){const status=document.getElementById('cancelS
 function renderCancellations(){const out=document.getElementById('cancelRows');if(!out)return;const q=(document.getElementById('cancelSearch')?.value||'').trim().toLowerCase();const rows=cancellationRowsCache.filter(r=>{const items=Array.isArray(r.items_detail)?r.items_detail:[];const text=[r.order_id,r.shipment_id,r.pack_id,...items.flatMap(x=>[x.ml_sku,x.inventory_sku,x.ml_title,x.inventory_product_name])].join(' ').toLowerCase();return !q||text.includes(q)});if(!rows.length){out.innerHTML='<p class="muted">No hay cancelaciones que coincidan con los filtros.</p>';return}out.innerHTML=`<div style="overflow-x:auto"><table class="table"><thead><tr><th>Fecha cancelación/detección</th><th>Plataforma</th><th>Pedido</th><th>Envío</th><th>Paquete</th><th>SKU / producto</th><th>Cantidad</th><th>Estado</th></tr></thead><tbody>${rows.map(r=>{const items=Array.isArray(r.items_detail)?r.items_detail:[];const products=items.map(x=>`${x.inventory_sku||x.ml_sku||'—'} · ${x.inventory_product_name||x.ml_title||'Producto'}`).join('<br>')||'Sin detalle';const qty=items.reduce((n,x)=>n+Number(x.quantity||0),0);return `<tr><td>${escapeMLHtml(String(cancellationTimestamp(r)).replace('T',' ').slice(0,19))}</td><td>Mercado Libre · Drop Off</td><td>${escapeMLHtml(r.order_id||'—')}</td><td>${escapeMLHtml(r.shipment_id||'—')}</td><td>${escapeMLHtml(r.pack_id||'—')}</td><td>${products}</td><td>${qty}</td><td>Cancelado</td></tr>`}).join('')}</tbody></table></div><p class="muted">${rows.length} registro(s). Esta pantalla es de consulta y exportación; no modifica existencias ni movimientos.</p>`}
 function exportCancellationsExcel(){if(!cancellationRowsCache.length){alert('No hay cancelaciones para exportar.');return}if(!window.XLSX){alert('No está disponible el componente de Excel.');return}const rows=cancellationRowsCache.map(r=>{const items=Array.isArray(r.items_detail)?r.items_detail:[];return {'Fecha cancelación/detección':cancellationTimestamp(r),'Plataforma':'Mercado Libre','Logística':'Drop Off','Pedido':r.order_id||'','Envío':r.shipment_id||'','Paquete':r.pack_id||'','SKU':items.map(x=>x.inventory_sku||x.ml_sku||'').join(', '),'Producto':items.map(x=>x.inventory_product_name||x.ml_title||'').join(', '),'Cantidad':items.reduce((n,x)=>n+Number(x.quantity||0),0),'Estado':'Cancelado','Resultado inventario':r.inventory_result||'','Observación':r.error_reason||''}});const ws=XLSX.utils.json_to_sheet(rows);const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Cancelaciones');XLSX.writeFile(wb,`Cancelaciones_${localDate()}.xlsx`)}
 document.addEventListener('DOMContentLoaded',()=>{const d=localDate();['cancelFrom','cancelTo'].forEach(id=>{const el=document.getElementById(id);if(el&&!el.value)el.value=d})});
-function tab(id){if(!canTab(id))return;try{localStorage.setItem('inventarioLastScreen',id);sessionStorage.setItem('inventarioLastScreen',id);if(location.hash!=='#'+id)history.replaceState(null,'','#'+id)}catch(e){}['dashboard','products','move','suppliers','reports','returns','users','mlListings','kits','fullInbound','amazonMappings','cancellations'].forEach(x=>document.getElementById(x)?.classList.toggle('hidden',x!==id));if(window.dashboardTimer){clearInterval(window.dashboardTimer);window.dashboardTimer=null;}if(id==='dashboard'){dash();refreshAmazonAlertCount();window.dashboardTimer=setInterval(()=>{dash();refreshAmazonAlertCount();},30000);}if(id==='products')loadProducts();if(id==='reports')loadReportCustomerOptions();if(id==='move'){loadParties();loadMovementPartyMenu();}if(id==='suppliers'){setPartyMode(partyMode);loadSuppliers();loadCustomers();}if(id==='returns'){setReturnType(returnType);}if(id==='users')loadUsers();if(id==='mlListings')loadMLListings();if(id==='kits')loadKitModule();if(id==='cancellations')loadCancellations();if(id==='amazonMappings')loadAmazonMappings();}
+function tab(id){if(!canTab(id))return;try{localStorage.setItem('inventarioLastScreen',id);sessionStorage.setItem('inventarioLastScreen',id);if(location.hash!=='#'+id)history.replaceState(null,'','#'+id)}catch(e){}['dashboard','products','move','suppliers','reports','invoicing','returns','users','mlListings','kits','fullInbound','amazonMappings','cancellations'].forEach(x=>document.getElementById(x)?.classList.toggle('hidden',x!==id));if(window.dashboardTimer){clearInterval(window.dashboardTimer);window.dashboardTimer=null;}if(id==='dashboard'){dash();refreshAmazonAlertCount();window.dashboardTimer=setInterval(()=>{dash();refreshAmazonAlertCount();},30000);}if(id==='products')loadProducts();if(id==='reports')loadReportCustomerOptions();if(id==='move'){loadParties();loadMovementPartyMenu();}if(id==='suppliers'){setPartyMode(partyMode);loadSuppliers();loadCustomers();}if(id==='returns'){setReturnType(returnType);}if(id==='users')loadUsers();if(id==='mlListings')loadMLListings();if(id==='kits')loadKitModule();if(id==='cancellations')loadCancellations();if(id==='invoicing')loadInvoiceSales();if(id==='amazonMappings')loadAmazonMappings();}
 document.addEventListener('DOMContentLoaded',()=>{['email','password'].forEach(id=>{const el=document.getElementById(id);el?.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();login()}})});});
 async function login(){const emailEl=document.getElementById('email'),passwordEl=document.getElementById('password'),msg=document.getElementById('loginMsg');if(!supa)return msg.textContent='Configura primero Supabase.';const e=emailEl.value.trim(),pw=passwordEl.value;loginPassword=pw;if(!e||!pw){msg.textContent='Escribe tu correo y contraseña.';return}msg.textContent='Conectando con Supabase…';try{const result=await Promise.race([supa.auth.signInWithPassword({email:e,password:pw}),new Promise((_,rej)=>setTimeout(()=>rej(new Error('TIMEOUT')),15000))]);const {data,error}=result;if(error){msg.textContent=(error.code?error.code+': ':'')+error.message;return}if(!data?.user){msg.textContent='No se recibió un usuario válido.';return}msg.textContent='Acceso correcto. Cargando…';await start(data.user)}catch(err){console.error('LOGIN_ERROR',err);if(err?.message==='TIMEOUT'){msg.textContent='No responde el servidor de acceso. Verificando conexión…'}else{msg.textContent='Error de conexión. Verificando Supabase…'}try{const r=await fetch(CFG.url+'/auth/v1/settings',{headers:{apikey:CFG.key}});if(r.ok){msg.textContent='Supabase responde correctamente. El problema está en el inicio de sesión; revisa correo/contraseña.'}else{msg.textContent='Supabase respondió HTTP '+r.status+'. Abre la app de nuevo e inténtalo.'}}catch(testErr){console.error('SUPABASE_NETWORK_TEST',testErr);msg.textContent='No se puede conectar con Supabase desde este navegador. Prueba con datos móviles u otro navegador y desactiva VPN/bloqueadores.'}}}
 async function signup(){const emailEl=document.getElementById('email'),passwordEl=document.getElementById('password'),msg=document.getElementById('loginMsg');const e=emailEl.value.trim(),pw=passwordEl.value;loginPassword=pw;if(!e||!pw){msg.textContent='Para crear la cuenta escribe correo y contraseña.';return}if(pw.length<6){msg.textContent='La contraseña debe tener al menos 6 caracteres.';return}msg.textContent='Creando cuenta…';const {data,error}=await supa.auth.signUp({email:e,password:pw,options:{data:{full_name:e.split('@')[0]},emailRedirectTo:location.origin+'/'}});if(error){msg.textContent=error.message;return}if(data.session&&data.user){msg.textContent='Cuenta creada. Entrando…';await start(data.user)}else{msg.textContent='Cuenta creada. Revisa tu correo para confirmar la cuenta y después entra.'}}
@@ -3268,5 +3306,102 @@ async function searchAmazonAlertProducts(){const q=document.getElementById('amaz
 function selectAmazonAlertProduct(id){amazonAlertSelectedProduct=amazonAlertProductsCache.find(p=>p.id===id)||null;const el=document.getElementById('amazonAlertSelectedProduct');if(el)el.textContent=amazonAlertSelectedProduct?`Seleccionado: ${amazonAlertSelectedProduct.sku||'Sin SKU'} · ${amazonAlertSelectedProduct.name} · Existencia ${Number(amazonAlertSelectedProduct.stock||0)}`:'Ningún producto seleccionado.';}
 async function saveAmazonAlertMappingAndRetry(){const btn=document.getElementById('amazonAlertSaveRetryBtn'),msg=document.getElementById('amazonAlertMappingStatus'),ctx=amazonAlertMappingContext,p=amazonAlertSelectedProduct;if(!ctx||!p){msg.textContent='Selecciona un producto BIKEBEAT antes de continuar.';return;}if(!confirm(`Confirmas que el SKU Amazon ${ctx.sku} corresponde a ${p.sku} · ${p.name}? Después se volverá a consultar el pedido ${ctx.orderId} y, si es Easy Ship y hay existencia suficiente, se intentará registrar la salida.`))return;btn.disabled=true;msg.textContent='Validando asociación…';try{const {data:existing,error:findError}=await supa.from('amazon_sku_mappings').select('id,product_id,fulfillment_program,active').eq('marketplace_id','A1AM78C64UM0Y8').ilike('seller_sku',ctx.sku).eq('inventory_base','BIKEBEAT').in('fulfillment_program',['easy_ship','any']);if(findError)throw findError;const conflictingAny=(existing||[]).find(x=>x.active&&x.fulfillment_program==='any'&&x.product_id!==p.id);if(conflictingAny)throw new Error('Existe una asociación General activa para otro producto. Primero desactívala o corrígela en Asociaciones Amazon para evitar una coincidencia ambigua.');const exact=(existing||[]).find(x=>x.fulfillment_program==='easy_ship');const payload={marketplace_id:'A1AM78C64UM0Y8',seller_sku:ctx.sku,asin:ctx.asin||null,product_id:p.id,inventory_base:'BIKEBEAT',mapping_source:'manual',notes:'Confirmado desde Alertas de pedidos Amazon',fulfillment_program:'easy_ship',active:true,updated_at:new Date().toISOString()};let save;if(exact)save=await supa.from('amazon_sku_mappings').update(payload).eq('id',exact.id);else save=await supa.from('amazon_sku_mappings').insert(payload);if(save.error)throw save.error;msg.textContent='Asociación guardada. Reintentando con Amazon…';closeAmazonAlertMapping();await retryAmazonAlert(ctx.eventId,true);}catch(e){msg.textContent='No se pudo completar: '+(e?.message||String(e));}finally{btn.disabled=false;}}
 async function retryAmazonAlert(eventId,confirmedMapping=false){if(!['admin','almacen'].includes(profile?.role)||activeBaseKey!=='bikebeat')return;const ev=amazonAlertRowsCache.find(x=>x.id===eventId);if(!ev||!ev.order_id||!/^\d{3}-\d{7}-\d{7}$/.test(ev.order_id)){alert('Este identificador no puede procesarse con el flujo de pedidos Easy Ship.');return;}if(!confirmedMapping&&!confirm(`Se volverá a consultar el pedido ${ev.order_id} directamente con Amazon. Si está confirmado como Easy Ship y las existencias son suficientes, se registrará la salida. ¿Deseas continuar?`))return;if(amazonAlertBusy)return;amazonAlertBusy=true;const status=document.getElementById('amazonAlertStatus');status.textContent=`Reintentando pedido ${ev.order_id}…`;try{const {data,error}=await supa.functions.invoke('amazon-order-review-retry',{body:{order_id:ev.order_id}});if(error)throw error;const result=data?.inventory_result||{};if(!data?.ok)throw new Error(data?.error||result?.reason||'Amazon no confirmó el procesamiento.');if(['deducted','already_recorded'].includes(result.action)){status.textContent=`Pedido ${ev.order_id}: ${result.action==='deducted'?'descuento registrado correctamente':'la salida ya estaba registrada; no se duplicó'}.`;alert(status.textContent);}else if(result.action==='insufficient_stock'){status.textContent=`Pedido ${ev.order_id}: sigue pendiente por existencia insuficiente. No se descontó inventario.`;alert(status.textContent);}else{status.textContent=`Pedido ${ev.order_id}: sigue en revisión (${result.reason||result.action||'sin resultado'}). No se realizó descuento.`;alert(status.textContent);}await loadAmazonAlerts();}catch(e){console.error('AMAZON_ALERT_RETRY',e);status.textContent='No se pudo reintentar: '+(e?.message||String(e));alert(status.textContent);}finally{amazonAlertBusy=false;}}
-</script>
+
+let invoiceSalesCache=[];
+let invoiceSelectedIds=new Set();
+let invoicePreparedSales=[];
+let invoiceBusy=false;
+function invoiceLocalDate(d=new Date()){return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`}
+function invoiceMoney(v){return '$'+Number(v||0).toLocaleString('es-MX',{minimumFractionDigits:2,maximumFractionDigits:2})}
+function invoiceEndExclusive(day){const d=new Date(day+'T00:00:00');d.setDate(d.getDate()+1);return invoiceLocalDate(d)}
+async function invoiceFetchAll(query){let all=[];for(let offset=0;offset<50000;offset+=1000){const r=await query.range(offset,offset+999);if(r.error)throw r.error;all.push(...(r.data||[]));if(!r.data||r.data.length<1000)break;}return all}
+function invoiceDetailsSummary(items){return (items||[]).map(x=>`${x.sku||'Sin SKU'} · ${x.name||x.description||'Producto'} · ${Number(x.quantity||0)} pza(s)`).join('<br>')}
+async function loadInvoiceSales(){
+  const msg=document.getElementById('invoiceSalesMsg'),out=document.getElementById('invoiceSalesTable');
+  if(!msg||invoiceBusy)return;
+  if(activeBaseKey!=='bikebeat'){msg.textContent='Cambia a la base BIKEBEAT para consultar ventas de marketplaces.';out.innerHTML='';return;}
+  const marketplace=document.getElementById('invoiceMarketplace').value;
+  const from=document.getElementById('invoiceFrom').value||invoiceLocalDate(),to=document.getElementById('invoiceTo').value||invoiceLocalDate();
+  if(to<from){msg.textContent='La fecha Hasta no puede ser anterior a Desde.';return;}
+  msg.textContent='Consultando ventas y verificando cuáles ya fueron facturadas…';out.innerHTML='';
+  invoiceSalesCache=[];invoiceSelectedIds.clear();
+  try{
+    const end=invoiceEndExclusive(to);
+    const billed=await invoiceFetchAll(supa.from('invoice_batch_sales').select('source_sale_id').eq('marketplace',marketplace).order('created_at',{ascending:false}));
+    const billedIds=new Set(billed.map(x=>x.source_sale_id));
+    const sales=[];
+    if(marketplace==='mercadolibre'){
+      const data=await invoiceFetchAll(supa.from('mercadolibre_bikebeat_delivered_sales').select('order_id,shipment_id,logistic_type,shipment_status,order_date,sku,description,quantity,unit_sale_price,line_total,currency_id,stock_action').gte('order_date',from+'T00:00:00').lt('order_date',end+'T00:00:00').order('order_date',{ascending:false}));
+      const grouped=new Map();
+      for(const r of data){const id=String(r.order_id||'');if(!id)continue;let o=grouped.get(id);if(!o){o={sale_id:id,sale_date:r.order_date,source_status:r.shipment_status||'paid',logistics:r.logistic_type||'Sin clasificar',amount:0,currency:r.currency_id||'MXN',items:[],detail:{shipment_id:r.shipment_id||''}};grouped.set(id,o);}o.amount+=Number(r.line_total||0);o.items.push({sku:r.sku,description:r.description,quantity:Number(r.quantity||0),unit_price:Number(r.unit_sale_price||0),line_total:Number(r.line_total||0)});}
+      sales.push(...grouped.values());
+    }else if(marketplace==='amazon'){
+      const orders=await invoiceFetchAll(supa.from('amazon_orders').select('amazon_order_id,purchase_date,order_status,fulfillment_program,channel_name,shipping_type,currency_code,grand_total,inventory_base').eq('inventory_base','BIKEBEAT').gte('purchase_date',from+'T00:00:00').lt('purchase_date',end+'T00:00:00').order('purchase_date',{ascending:false}));
+      const eligible=orders.filter(o=>!['CANCELLED','CANCELED','PENDING'].includes(String(o.order_status||'').toUpperCase())&&o.grand_total!=null);
+      const ids=eligible.map(o=>o.amazon_order_id);
+      let items=[];
+      for(let i=0;i<ids.length;i+=100){const batch=ids.slice(i,i+100);const r=await supa.from('amazon_order_items').select('amazon_order_id,seller_sku,asin,product_id,product_description,quantity_ordered,unit_price,total_amount,currency_code').in('amazon_order_id',batch).limit(10000);if(r.error)throw r.error;items.push(...(r.data||[]));}
+      const productIds=[...new Set(items.map(x=>x.product_id).filter(Boolean))];let products=[];
+      for(let i=0;i<productIds.length;i+=200){const r=await supa.from('products').select('id,sku,name,description').in('id',productIds.slice(i,i+200));if(r.error)throw r.error;products.push(...(r.data||[]));}
+      const pm=new Map(products.map(p=>[p.id,p])), im=new Map();for(const it of items){const a=im.get(it.amazon_order_id)||[];const p=pm.get(it.product_id)||{};a.push({sku:p.sku||it.seller_sku,name:p.name||p.description||it.product_description,quantity:Number(it.quantity_ordered||0),unit_price:Number(it.unit_price||0),line_total:Number(it.total_amount||0),asin:it.asin||''});im.set(it.amazon_order_id,a);}
+      for(const o of eligible)sales.push({sale_id:o.amazon_order_id,sale_date:o.purchase_date,source_status:o.order_status,logistics:o.fulfillment_program||o.shipping_type||'Sin clasificar',amount:Number(o.grand_total),currency:o.currency_code||'MXN',items:im.get(o.amazon_order_id)||[],detail:{channel:o.channel_name||'',fulfillment_program:o.fulfillment_program||''}});
+    }else{
+      const orders=await invoiceFetchAll(supa.from('tiktok_shop_orders').select('tiktok_order_id,order_status,create_time,shipping_type,raw_order').gte('create_time',from+'T00:00:00').lt('create_time',end+'T00:00:00').order('create_time',{ascending:false}));
+      const eligible=orders.filter(o=>!['UNPAID','CANCELLED','CANCELED','INCOMPLETE'].includes(String(o.order_status||'').toUpperCase()));
+      const ids=eligible.map(o=>o.tiktok_order_id);let items=[];
+      for(let i=0;i<ids.length;i+=100){const r=await supa.from('tiktok_shop_order_items').select('tiktok_order_id,seller_sku,product_name,quantity,raw_line_item').in('tiktok_order_id',ids.slice(i,i+100)).limit(10000);if(r.error)throw r.error;items.push(...(r.data||[]));}
+      const im=new Map();for(const it of items){const raw=it.raw_line_item||{},a=im.get(it.tiktok_order_id)||[];const qty=Number(it.quantity||1),price=Number(raw.sale_price||0);a.push({sku:it.seller_sku||'',name:it.product_name||raw.product_name||raw.sku_name||'',quantity:qty,unit_price:price,line_total:price*qty});im.set(it.tiktok_order_id,a);}
+      for(const o of eligible){const its=im.get(o.tiktok_order_id)||[];const amount=its.reduce((n,x)=>n+x.line_total,0);if(amount>0)sales.push({sale_id:o.tiktok_order_id,sale_date:o.create_time,source_status:o.order_status,logistics:o.shipping_type||'Sin clasificar',amount,currency:'MXN',items:its,detail:{buyer:o.buyer_nickname||'',raw_order:o.raw_order||{}}});}
+    }
+    invoiceSalesCache=sales.filter(x=>!billedIds.has(x.sale_id)&&x.currency==='MXN');
+    renderInvoiceSales();
+    msg.textContent=`${invoiceSalesCache.length} venta(s) disponibles. Las ya facturadas se excluyeron automáticamente.`;
+    await loadInvoiceBatchHistory();
+  }catch(e){console.error('INVOICE SALES',e);msg.textContent='No se pudieron consultar las ventas: '+(e.message||e);}
+}
+function renderInvoiceSales(){
+  const out=document.getElementById('invoiceSalesTable'),metrics=document.getElementById('invoiceSalesMetrics'),btn=document.getElementById('invoicePrepareBtn');
+  const selected=invoiceSalesCache.filter(x=>invoiceSelectedIds.has(x.sale_id));
+  const total=selected.reduce((n,x)=>n+x.amount,0);
+  metrics.innerHTML=`<div class="card"><div class="muted">Ventas disponibles</div><div class="metric">${invoiceSalesCache.length}</div></div><div class="card"><div class="muted">Seleccionadas</div><div class="metric">${selected.length}</div></div><div class="card"><div class="muted">Total seleccionado</div><div class="metric">${invoiceMoney(total)}</div></div>`;
+  btn.disabled=!selected.length;
+  const all=invoiceSalesCache.length>0&&selected.length===invoiceSalesCache.length;document.getElementById('invoiceSelectAll').checked=all;
+  if(!invoiceSalesCache.length){out.innerHTML='<div class="status">No hay ventas disponibles para facturar en este periodo.</div>';return;}
+  out.innerHTML='<table class="table"><thead><tr><th></th><th>Fecha</th><th>Pedido</th><th>Logística</th><th>Estado</th><th>Artículos</th><th>Importe</th><th>Detalle</th></tr></thead><tbody>'+invoiceSalesCache.map((s,i)=>'<tr><td><input type="checkbox" style="width:auto" '+(invoiceSelectedIds.has(s.sale_id)?'checked':'')+' onchange="toggleInvoiceSale('+i+',this.checked)"></td><td>'+escapeMLHtml(formatReportDate(s.sale_date))+'</td><td>'+escapeMLHtml(s.sale_id)+'</td><td>'+escapeMLHtml(s.logistics)+'</td><td>'+escapeMLHtml(s.source_status)+'</td><td>'+s.items.length+'</td><td>'+invoiceMoney(s.amount)+'</td><td><details><summary>Ver productos</summary>'+invoiceDetailsSummary(s.items)+'</details></td></tr>').join('')+'</tbody></table>';
+}
+function toggleInvoiceSale(i,checked){const s=invoiceSalesCache[i];if(!s)return;if(checked)invoiceSelectedIds.add(s.sale_id);else invoiceSelectedIds.delete(s.sale_id);renderInvoiceSales();}
+function toggleAllInvoiceSales(checked){invoiceSelectedIds=new Set(checked?invoiceSalesCache.map(s=>s.sale_id):[]);renderInvoiceSales();}
+function prepareInvoiceBatch(){
+  invoicePreparedSales=invoiceSalesCache.filter(s=>invoiceSelectedIds.has(s.sale_id));
+  if(!invoicePreparedSales.length)return;
+  const total=invoicePreparedSales.reduce((n,s)=>n+s.amount,0),platform=document.getElementById('invoiceMarketplace').value;
+  document.getElementById('invoiceSummaryMeta').textContent=`${({amazon:'Amazon',mercadolibre:'Mercado Libre',tiktok:'TikTok Shop'})[platform]} · ${invoicePreparedSales.length} pedido(s) seleccionados`;
+  document.getElementById('invoiceSummaryMetrics').innerHTML=`<div class="card"><div class="muted">Pedidos</div><div class="metric">${invoicePreparedSales.length}</div></div><div class="card"><div class="muted">Importe total</div><div class="metric">${invoiceMoney(total)} MXN</div></div>`;
+  document.getElementById('invoiceSummaryRows').innerHTML='<table class="table"><thead><tr><th>Pedido</th><th>Fecha</th><th>Modalidad</th><th>Productos</th><th>Total</th></tr></thead><tbody>'+invoicePreparedSales.map(s=>'<tr><td>'+escapeMLHtml(s.sale_id)+'</td><td>'+escapeMLHtml(formatReportDate(s.sale_date))+'</td><td>'+escapeMLHtml(s.logistics)+'</td><td>'+s.items.length+'</td><td>'+invoiceMoney(s.amount)+'</td></tr>').join('')+'</tbody></table>';
+  document.getElementById('invoiceConfirmMsg').textContent='';
+  document.getElementById('invoiceSummaryModal').classList.remove('hidden');
+}
+function closeInvoiceSummary(){document.getElementById('invoiceSummaryModal')?.classList.add('hidden');}
+async function confirmInvoiceBatch(){
+  if(invoiceBusy||!invoicePreparedSales.length)return;
+  const btn=document.getElementById('invoiceConfirmBtn'),msg=document.getElementById('invoiceConfirmMsg');invoiceBusy=true;btn.disabled=true;msg.textContent='Guardando lote y marcando las ventas como FACTURADAS…';
+  try{
+    const marketplace=document.getElementById('invoiceMarketplace').value;
+    const payload=invoicePreparedSales.map(s=>({sale_id:s.sale_id,sale_date:s.sale_date,source_status:s.source_status,logistics:s.logistics,amount:Number(s.amount.toFixed(2)),currency:s.currency,detail:{...s.detail,items:s.items}}));
+    const {data,error}=await supa.rpc('confirm_invoice_batch',{p_marketplace:marketplace,p_date_from:document.getElementById('invoiceFrom').value,p_date_to:document.getElementById('invoiceTo').value,p_sales:payload,p_invoice_reference:document.getElementById('invoiceReference').value.trim()||null});
+    if(error)throw error;
+    const result=Array.isArray(data)?data[0]:data;
+    msg.textContent=`Lote confirmado. ${result.sales_count} venta(s) marcadas como FACTURADAS. Folio de lote: ${result.batch_id}`;
+    invoiceSelectedIds.clear();invoicePreparedSales=[];await loadInvoiceSales();
+  }catch(e){console.error('CONFIRM INVOICE BATCH',e);msg.textContent='No se pudo confirmar el lote: '+(e.message||e)+'. No se marcaron ventas como facturadas.';}
+  finally{invoiceBusy=false;btn.disabled=false;}
+}
+async function loadInvoiceBatchHistory(){
+  const out=document.getElementById('invoiceBatchHistory');if(!out)return;
+  try{const {data,error}=await supa.from('invoice_batches').select('id,marketplace,date_from,date_to,invoice_reference,sales_count,total_amount,status,created_at').order('created_at',{ascending:false}).limit(15);if(error)throw error;
+    out.innerHTML=!data?.length?'<p class="muted">Todavía no hay lotes confirmados.</p>':'<table class="table"><thead><tr><th>Fecha de confirmación</th><th>Marketplace</th><th>Periodo</th><th>Ventas</th><th>Total</th><th>Folio factura</th><th>Estado</th></tr></thead><tbody>'+data.map(b=>'<tr><td>'+escapeMLHtml(formatReportDate(b.created_at))+'</td><td>'+escapeMLHtml(({amazon:'Amazon',mercadolibre:'Mercado Libre',tiktok:'TikTok Shop'})[b.marketplace])+'</td><td>'+b.date_from+' a '+b.date_to+'</td><td>'+b.sales_count+'</td><td>'+invoiceMoney(b.total_amount)+'</td><td>'+escapeMLHtml(b.invoice_reference||'—')+'</td><td>FACTURADO</td></tr>').join('')+'</tbody></table>';
+  }catch(e){out.innerHTML='<p class="muted">No se pudo consultar el historial: '+escapeMLHtml(e.message||e)+'</p>';}
+}
+document.addEventListener('DOMContentLoaded',()=>{const f=document.getElementById('invoiceFrom'),t=document.getElementById('invoiceTo');if(f&&!f.value)f.value=invoiceLocalDate();if(t&&!t.value)t.value=invoiceLocalDate();});
+\n</script>
 </body></html>
