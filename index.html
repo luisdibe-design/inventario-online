@@ -1162,7 +1162,6 @@ const marketplaceChecks=activeBaseKey==='bikebeat'?[
   {label:'asociaciones TikTok',query:supa.from('tiktok_shop_sku_mappings').select('id').eq('inventory_product_id',id).limit(1)}
 ]:[];
 const checks=await Promise.all([...commonChecks,...marketplaceChecks].map(async item=>({label:item.label,...await item.query})));
-const failed=checks.find(r=>r.error);if(failed)throw new Error('No fue posible verificar todas las referencias. Por seguridad no se eliminó: '+failed.error.message);
 const failed=checks.find(r=>r.error);if(failed)throw new Error('No fue posible verificar '+failed.label+': '+failed.error.message);
 const found=checks.filter(r=>r.data&&r.data.length).map(r=>r.label);
 if(found.length){alert('No se puede eliminar '+productLabel+' porque tiene referencias en: '+found.join(', ')+'. Para conservar el historial, cambia su Estado a Inactivo en Editar producto.');return;}
