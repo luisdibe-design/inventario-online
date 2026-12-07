@@ -343,10 +343,42 @@
       <div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">Confirmar facturación</h2><button class="ghost" onclick="closeInvoiceSummary()">Cerrar</button></div>
       <p id="invoiceSummaryMeta" class="muted"></p>
       <div id="invoiceSummaryMetrics" class="grid" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px"></div>
-      <label style="display:block;margin:12px 0">Folio de factura (opcional)<input id="invoiceReference" placeholder="Captura el folio si ya lo tienes"></label>
+      <h3>Fecha y datos de la factura global</h3>
+      <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px">
+        <label>Fecha y hora de expedición<input id="invoiceIssuedAt" type="datetime-local" step="1"></label>
+        <label>Periodicidad<select id="invoicePeriodicity"><option value="01">Diaria</option><option value="02">Semanal</option><option value="03" selected>Quincenal</option><option value="04">Mensual</option></select></label>
+        <label>Mes(es)<select id="invoiceMonths"><option value="01">Enero</option><option value="02">Febrero</option><option value="03">Marzo</option><option value="04">Abril</option><option value="05">Mayo</option><option value="06">Junio</option><option value="07">Julio</option><option value="08">Agosto</option><option value="09">Septiembre</option><option value="10">Octubre</option><option value="11">Noviembre</option><option value="12">Diciembre</option></select></label>
+        <label>Año<input id="invoiceYear" type="number" min="2020" max="2100"></label>
+      </div>
+      <h3>Emisor</h3>
+      <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px">
+        <label>RFC del emisor<input id="invoiceIssuerRfc" maxlength="13" placeholder="RFC"></label>
+        <label>Razón social del emisor<input id="invoiceIssuerName" placeholder="Razón social como aparece en SAT"></label>
+        <label>Régimen fiscal<select id="invoiceIssuerRegime"><option value="">Seleccionar…</option><option value="601">601 - General de Ley Personas Morales</option><option value="603">603 - Personas Morales con Fines no Lucrativos</option><option value="605">605 - Sueldos y Salarios</option><option value="606">606 - Arrendamiento</option><option value="612">612 - Personas Físicas con Actividades Empresariales y Profesionales</option><option value="626">626 - Régimen Simplificado de Confianza</option></select></label>
+        <label>Código postal fiscal<input id="invoiceIssuerZip" inputmode="numeric" maxlength="5" placeholder="5 dígitos"></label>
+      </div>
+      <h3>Receptor · Público en General</h3>
+      <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px">
+        <label>RFC<input value="XAXX010101000" readonly></label>
+        <label>Razón social<input value="PUBLICO EN GENERAL" readonly></label>
+        <label>Régimen fiscal<input value="616 - Sin obligaciones fiscales" readonly></label>
+        <label>Código postal fiscal del receptor<input id="invoiceReceiverZip" inputmode="numeric" maxlength="5" placeholder="Código postal del establecimiento emisor"></label>
+        <label>Uso de CFDI<input value="S01 - Sin efectos fiscales" readonly></label>
+      </div>
+      <h3>Datos de pago y comprobante</h3>
+      <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px">
+        <label>Tipo de comprobante<input value="I - Ingreso" readonly></label>
+        <label>Método de pago<select id="invoicePaymentMethod"><option value="PUE">PUE - Pago en una sola exhibición</option><option value="PPD">PPD - Pago en parcialidades o diferido</option></select></label>
+        <label>Forma de pago<select id="invoicePaymentForm"><option value="">Seleccionar…</option><option value="01">01 - Efectivo</option><option value="02">02 - Cheque nominativo</option><option value="03">03 - Transferencia electrónica</option><option value="04">04 - Tarjeta de crédito</option><option value="28">28 - Tarjeta de débito</option><option value="99">99 - Por definir</option></select></label>
+        <label>Condiciones de pago<input id="invoicePaymentTerms" value="INMEDIATO"></label>
+        <label>Referencia de pago<input id="invoicePaymentReference" placeholder="Opcional"></label>
+        <label>Banco<input id="invoiceBank" placeholder="Opcional"></label>
+      </div>
+      <label style="display:block;margin:12px 0">Folio interno / referencia (opcional)<input id="invoiceReference" placeholder="Referencia de control"></label>
+      <h3>Detalle de operaciones incluidas</h3>
       <div id="invoiceSummaryRows" style="overflow:auto;max-height:38vh"></div>
-      <p class="muted">Al confirmar, estas ventas quedarán registradas como FACTURADAS y ya no estarán disponibles para otro lote.</p>
-      <div class="row" style="justify-content:flex-end"><button class="ghost" onclick="closeInvoiceSummary()">Volver</button><button id="invoiceConfirmBtn" onclick="confirmInvoiceBatch()">Confirmar y marcar como facturadas</button></div>
+      <p class="muted">La vista previa no procesa ni bloquea ventas. Solo al confirmar se guardará el lote y las ventas quedarán marcadas como FACTURADAS.</p>
+      <div class="row" style="justify-content:flex-end;flex-wrap:wrap"><button class="ghost" onclick="closeInvoiceSummary()">Volver</button><button type="button" class="ghost" onclick="openInvoicePrintablePreview()">Vista previa imprimible</button><button id="invoiceConfirmBtn" onclick="confirmInvoiceBatch()">Guardar y marcar como facturadas</button></div>
       <div id="invoiceConfirmMsg" class="status"></div>
     </div>
   </div>
@@ -3377,18 +3409,47 @@ function prepareInvoiceBatch(){
   const total=invoicePreparedSales.reduce((n,s)=>n+s.amount,0),platform=document.getElementById('invoiceMarketplace').value;
   document.getElementById('invoiceSummaryMeta').textContent=`${({amazon:'Amazon',mercadolibre:'Mercado Libre',tiktok:'TikTok Shop'})[platform]} · ${invoicePreparedSales.length} pedido(s) seleccionados`;
   document.getElementById('invoiceSummaryMetrics').innerHTML=`<div class="card"><div class="muted">Pedidos</div><div class="metric">${invoicePreparedSales.length}</div></div><div class="card"><div class="muted">Importe total</div><div class="metric">${invoiceMoney(total)} MXN</div></div>`;
-  document.getElementById('invoiceSummaryRows').innerHTML='<table class="table"><thead><tr><th>Pedido</th><th>Fecha</th><th>Modalidad</th><th>Productos</th><th>Total</th></tr></thead><tbody>'+invoicePreparedSales.map(s=>'<tr><td>'+escapeMLHtml(s.sale_id)+'</td><td>'+escapeMLHtml(formatReportDate(s.sale_date))+'</td><td>'+escapeMLHtml(s.logistics)+'</td><td>'+s.items.length+'</td><td>'+invoiceMoney(s.amount)+'</td></tr>').join('')+'</tbody></table>';
+  document.getElementById('invoiceSummaryRows').innerHTML='<table class="table"><thead><tr><th>Pedido</th><th>Fecha venta</th><th>Modalidad</th><th>Productos</th><th>Total</th></tr></thead><tbody>'+invoicePreparedSales.map(s=>'<tr><td>'+escapeMLHtml(s.sale_id)+'</td><td>'+escapeMLHtml(formatReportDate(s.sale_date))+'</td><td>'+escapeMLHtml(s.logistics)+'</td><td>'+s.items.length+'</td><td>'+invoiceMoney(s.amount)+'</td></tr>').join('')+'</tbody></table>';
+  const now=new Date();const local=new Date(now.getTime()-now.getTimezoneOffset()*60000).toISOString().slice(0,19);
+  document.getElementById('invoiceIssuedAt').value=local;
+  document.getElementById('invoiceYear').value=now.getFullYear();
+  document.getElementById('invoiceMonths').value=String(now.getMonth()+1).padStart(2,'0');
+  document.getElementById('invoiceReceiverZip').value=document.getElementById('invoiceIssuerZip').value||'';
   document.getElementById('invoiceConfirmMsg').textContent='';
   document.getElementById('invoiceSummaryModal').classList.remove('hidden');
 }
-function closeInvoiceSummary(){document.getElementById('invoiceSummaryModal')?.classList.add('hidden');}
+
+function invoiceFiscalData(){
+  const v=id=>document.getElementById(id)?.value?.trim()||'';
+  return {issued_at:new Date(v('invoiceIssuedAt')).toISOString(),periodicity:v('invoicePeriodicity'),months:v('invoiceMonths'),year:v('invoiceYear'),issuer_rfc:v('invoiceIssuerRfc').toUpperCase(),issuer_name:v('invoiceIssuerName').toUpperCase(),issuer_regime:v('invoiceIssuerRegime'),issuer_zip:v('invoiceIssuerZip'),receiver_rfc:'XAXX010101000',receiver_name:'PUBLICO EN GENERAL',receiver_regime:'616',receiver_zip:v('invoiceReceiverZip'),cfdi_use:'S01',payment_method:v('invoicePaymentMethod'),payment_form:v('invoicePaymentForm'),payment_terms:v('invoicePaymentTerms'),payment_reference:v('invoicePaymentReference'),bank:v('invoiceBank'),cfdi_type:'I'};
+}
+function validateInvoiceFiscalData(){
+  const d=invoiceFiscalData();
+  if(!d.issued_at||isNaN(Date.parse(d.issued_at)))return 'Captura una fecha y hora de expedición válidas.';
+  if(!d.issuer_rfc||!d.issuer_name||!d.issuer_regime||!/^\\d{5}$/.test(d.issuer_zip))return 'Completa RFC, razón social, régimen fiscal y código postal del emisor.';
+  if(!/^\\d{5}$/.test(d.receiver_zip))return 'Captura el código postal fiscal que corresponda al domicilio del emisor para el receptor genérico.';
+  if(!d.periodicity||!d.months||!d.year||!d.payment_form)return 'Completa periodicidad, mes, año y forma de pago.';
+  return '';
+}
+function openInvoicePrintablePreview(){
+  const err=validateInvoiceFiscalData();if(err){document.getElementById('invoiceConfirmMsg').textContent=err;return;}
+  const d=invoiceFiscalData(),platform=({amazon:'Amazon',mercadolibre:'Mercado Libre',tiktok:'TikTok Shop'})[document.getElementById('invoiceMarketplace').value];
+  const rows=invoicePreparedSales.map(s=>'<tr><td>'+escapeMLHtml(s.sale_id)+'</td><td>'+escapeMLHtml(formatReportDate(s.sale_date))+'</td><td>'+escapeMLHtml(s.logistics)+'</td><td>'+s.items.map(x=>escapeMLHtml(x.sku||'')+' '+escapeMLHtml(x.name||x.description||'')+' × '+Number(x.quantity||0)).join('<br>')+'</td><td style="text-align:right">'+invoiceMoney(s.amount)+'</td></tr>').join('');
+  const total=invoicePreparedSales.reduce((n,s)=>n+s.amount,0);
+  const w=window.open('','_blank');if(!w){document.getElementById('invoiceConfirmMsg').textContent='Permite ventanas emergentes para mostrar la vista previa.';return;}
+  w.document.write('<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Vista previa factura global</title><style>body{font:13px Arial,sans-serif;color:#222;margin:28px}h1,h2{margin:8px 0}table{border-collapse:collapse;width:100%;margin:12px 0}td,th{border:1px solid #bbb;padding:7px;text-align:left;vertical-align:top}.total{text-align:right;font-size:20px;font-weight:bold;margin:20px 0}.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.muted{color:#555}@media print{button{display:none}}</style></head><body><h1>FACTURA GLOBAL · VISTA PREVIA</h1><p class="muted">Documento preliminar de control. No es CFDI timbrado ni sustituye el XML certificado.</p><div class="grid"><div><h2>EMISOR</h2><p>'+escapeMLHtml(d.issuer_rfc)+'<br>'+escapeMLHtml(d.issuer_name)+'<br>Régimen: '+escapeMLHtml(d.issuer_regime)+'<br>CP: '+escapeMLHtml(d.issuer_zip)+'</p></div><div><h2>RECEPTOR</h2><p>XAXX010101000<br>PUBLICO EN GENERAL<br>Régimen: 616 - Sin obligaciones fiscales<br>Uso CFDI: S01<br>CP: '+escapeMLHtml(d.receiver_zip)+'</p></div></div><h2>DATOS DEL COMPROBANTE</h2><p>Fecha/hora: '+escapeMLHtml(d.issued_at)+'<br>Tipo: I - Ingreso · Método: '+escapeMLHtml(d.payment_method)+' · Forma: '+escapeMLHtml(d.payment_form)+'<br>Periodicidad: '+escapeMLHtml(d.periodicity)+' · Mes: '+escapeMLHtml(d.months)+' · Año: '+escapeMLHtml(d.year)+'<br>Origen: '+platform+'</p><h2>OPERACIONES</h2><table><thead><tr><th>Pedido</th><th>Fecha venta</th><th>Logística</th><th>Productos</th><th>Importe</th></tr></thead><tbody>'+rows+'</tbody></table><div class="total">TOTAL: '+invoiceMoney(total)+' MXN</div><p>Condiciones: '+escapeMLHtml(d.payment_terms)+' · Referencia: '+escapeMLHtml(d.payment_reference)+' · Banco: '+escapeMLHtml(d.bank)+'</p><button onclick="window.print()">Imprimir / Guardar PDF</button></body></html>');
+  w.document.close();
+}
+\nfunction closeInvoiceSummary(){document.getElementById('invoiceSummaryModal')?.classList.add('hidden');}
 async function confirmInvoiceBatch(){
   if(invoiceBusy||!invoicePreparedSales.length)return;
   const btn=document.getElementById('invoiceConfirmBtn'),msg=document.getElementById('invoiceConfirmMsg');invoiceBusy=true;btn.disabled=true;msg.textContent='Guardando lote y marcando las ventas como FACTURADAS…';
   try{
     const marketplace=document.getElementById('invoiceMarketplace').value;
     const payload=invoicePreparedSales.map(s=>({sale_id:s.sale_id,sale_date:s.sale_date,source_status:s.source_status,logistics:s.logistics,amount:Number(s.amount.toFixed(2)),currency:s.currency,detail:{...s.detail,items:s.items}}));
-    const {data,error}=await supa.rpc('confirm_invoice_batch',{p_marketplace:marketplace,p_date_from:document.getElementById('invoiceFrom').value,p_date_to:document.getElementById('invoiceTo').value,p_sales:payload,p_invoice_reference:document.getElementById('invoiceReference').value.trim()||null});
+    const validation=validateInvoiceFiscalData();if(validation)throw new Error(validation);
+    const fiscalData=invoiceFiscalData();
+    const {data,error}=await supa.rpc('confirm_invoice_batch',{p_marketplace:marketplace,p_date_from:document.getElementById('invoiceFrom').value,p_date_to:document.getElementById('invoiceTo').value,p_sales:payload,p_invoice_reference:document.getElementById('invoiceReference').value.trim()||null,p_invoice_data:fiscalData});
     if(error)throw error;
     const result=Array.isArray(data)?data[0]:data;
     msg.textContent=`Lote confirmado. ${result.sales_count} venta(s) marcadas como FACTURADAS. Folio de lote: ${result.batch_id}`;
