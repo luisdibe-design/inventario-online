@@ -1143,10 +1143,28 @@ if(!isAdminSession())return alert('Solo un administrador puede eliminar producto
 const productLabel=String(label||'este producto');
 if(!confirm('¿Eliminar definitivamente el producto '+productLabel+'? Se comprobarán movimientos, devoluciones, kits y asociaciones. Si existe historial o alguna referencia, se cancelará el borrado.'))return;
 try{
-const checks=await Promise.all([supa.from('movements').select('id').eq('product_id',id).limit(1),supa.from('returns').select('id').eq('product_id',id).limit(1),supa.from('kit_recipes').select('id').eq('kit_product_id',id).limit(1),supa.from('kit_recipe_components').select('recipe_id').eq('component_product_id',id).limit(1),supa.from('amazon_sku_mappings').select('id').eq('product_id',id).limit(1),supa.from('amazon_order_items').select('amazon_order_item_id').eq('product_id',id).limit(1),supa.from('amazon_catalog_discovery').select('id').eq('matched_product_id',id).limit(1),supa.from('inventory_reservations').select('id').eq('product_id',id).limit(1),supa.from('mercadolibre_sku_mappings').select('id,ml_item_id,ml_sku,active').eq('product_id',id).limit(1),supa.from('mercadolibre_variant_sku_mappings').select('id').eq('product_id',id).limit(1),supa.from('tiktok_shop_inventory_ledger').select('id').eq('inventory_product_id',id).limit(1),supa.from('tiktok_shop_order_items').select('id').eq('matched_inventory_product_id',id).limit(1),supa.from('tiktok_shop_products').select('id').eq('matched_inventory_product_id',id).limit(1),supa.from('tiktok_shop_sku_mappings').select('id').eq('inventory_product_id',id).limit(1)]);
+const commonChecks=[
+  {label:'movimientos',query:supa.from('movements').select('id').eq('product_id',id).limit(1)},
+  {label:'devoluciones o mermas',query:supa.from('returns').select('id').eq('product_id',id).limit(1)},
+  {label:'recetas de kits',query:supa.from('kit_recipes').select('id').eq('kit_product_id',id).limit(1)},
+  {label:'componentes de kits',query:supa.from('kit_recipe_components').select('recipe_id').eq('component_product_id',id).limit(1)}
+];
+const marketplaceChecks=activeBaseKey==='bikebeat'?[
+  {label:'asociaciones Amazon',query:supa.from('amazon_sku_mappings').select('id').eq('product_id',id).limit(1)},
+  {label:'partidas de pedidos Amazon',query:supa.from('amazon_order_items').select('amazon_order_item_id').eq('product_id',id).limit(1)},
+  {label:'catálogo Amazon',query:supa.from('amazon_catalog_discovery').select('id').eq('matched_product_id',id).limit(1)},
+  {label:'reservas de inventario',query:supa.from('inventory_reservations').select('id').eq('product_id',id).limit(1)},
+  {label:'asociaciones de Mercado Libre',query:supa.from('mercadolibre_sku_mappings').select('id').eq('product_id',id).limit(1)},
+  {label:'variantes de Mercado Libre',query:supa.from('mercadolibre_variant_sku_mappings').select('id').eq('product_id',id).limit(1)},
+  {label:'historial de inventario TikTok',query:supa.from('tiktok_shop_inventory_ledger').select('id').eq('inventory_product_id',id).limit(1)},
+  {label:'pedidos TikTok',query:supa.from('tiktok_shop_order_items').select('id').eq('matched_inventory_product_id',id).limit(1)},
+  {label:'productos TikTok',query:supa.from('tiktok_shop_products').select('id').eq('matched_inventory_product_id',id).limit(1)},
+  {label:'asociaciones TikTok',query:supa.from('tiktok_shop_sku_mappings').select('id').eq('inventory_product_id',id).limit(1)}
+]:[];
+const checks=await Promise.all([...commonChecks,...marketplaceChecks].map(async item=>({label:item.label,...await item.query})));
 const failed=checks.find(r=>r.error);if(failed)throw new Error('No fue posible verificar todas las referencias. Por seguridad no se eliminó: '+failed.error.message);
-const labels=['movimientos','devoluciones o mermas','recetas de kits','componentes de kits','asociaciones Amazon','partidas de pedidos Amazon','catálogo Amazon','reservas de inventario','asociaciones de Mercado Libre','variantes de Mercado Libre','historial de inventario TikTok','pedidos TikTok','productos TikTok','asociaciones TikTok'];
-const found=checks.map((r,i)=>r.data&&r.data.length?labels[i]:null).filter(Boolean);
+const failed=checks.find(r=>r.error);if(failed)throw new Error('No fue posible verificar '+failed.label+': '+failed.error.message);
+const found=checks.filter(r=>r.data&&r.data.length).map(r=>r.label);
 if(found.length){alert('No se puede eliminar '+productLabel+' porque tiene referencias en: '+found.join(', ')+'. Para conservar el historial, cambia su Estado a Inactivo en Editar producto.');return;}
 const result=await supa.from('products').delete().eq('id',id).select('id');if(result.error)throw result.error;
 if(!result.data||result.data.length===0){alert('No se eliminó '+productLabel+'. La base de datos no confirmó el borrado.');return;}
