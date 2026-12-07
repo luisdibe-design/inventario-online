@@ -1,20 +1,20 @@
-# V118 - Detalle de pedidos y fechas Amazon Easy Ship en Movimientos
+# V118 - Eliminación segura de productos y búsqueda de SKU en kits virtuales
 
-Cambios de esta entrega:
-- En BIKEBEAT, al consultar las salidas de la paquetería/cliente Amazon Easy, se muestra un detalle individual por pedido para las nuevas salidas automáticas Amazon Easy Ship.
-- Cada pedido muestra número de pedido, estado, fecha de compra, fecha de creación del pedido, fecha de salida del inventario, fecha límite de envío y ventana estimada de entrega.
-- Cada línea muestra producto BIKEBEAT, SKU BIKEBEAT, SKU Amazon, ASIN y cantidad descontada.
-- El detalle es de solo lectura y se agrega debajo del resumen habitual de movimientos.
-
-Protecciones:
-- Solo incluye movimientos automáticos Easy Ship creados desde el 28/11/2026 02:50 UTC.
-- No modifica, corrige, agrupa de nuevo ni vuelve a procesar movimientos históricos.
-- No cambia existencias, asociaciones, notificaciones ni procesos de sincronización.
-- La fecha de entrega se presenta como ventana estimada de Amazon, no como entrega confirmada.
-- La consulta se limita a BIKEBEAT y a salidas de Amazon Easy Ship.
+Cambios:
+- Se agregó **Eliminar producto** dentro del panel Editar de cada producto; solo Administrador puede usarlo.
+- Antes de borrar, se comprueba si existen movimientos, devoluciones/mermas, recetas o componentes de kits, asociaciones Amazon o partidas de pedidos Amazon.
+- Si existe cualquier referencia, la eliminación se bloquea y se indica desactivar el producto para conservar historial e integraciones.
+- En Kits virtuales, los SKU componentes ahora se buscan tecleando SKU o descripción y seleccionando una coincidencia, en vez de recorrer un selector largo.
+- La selección conserva el identificador del producto y la cantidad por kit.
+- Se conservan el cálculo de kits, la reserva de seguridad y los procesos de marketplaces.
+- No requiere migración SQL.
 
 Publicación:
 1. Descomprimir el ZIP.
-2. En Vercel Drop, subir el contenido completo de la carpeta `v27` (no la carpeta contenedora) al proyecto `inventario_online_v4`.
-3. Abrir https://inventarioonlinev4.vercel.app/ y recargar con Ctrl+F5.
-4. Entrar a Movimientos → Salida → Amazon Easy Biker Beat y elegir la fecha de salida.
+2. Subir a Vercel el contenido de la carpeta `v27` (no la carpeta contenedora).
+3. Recargar Inventario Online con Ctrl+F5.
+4. Probar el buscador de componentes. Para probar eliminación, usar solo un producto de prueba sin historial ni asociaciones.
+
+Protecciones:
+- Si alguna consulta de verificación falla, no se elimina el producto.
+- No se modifican existencias, movimientos, recetas, asociaciones ni procesos de Mercado Libre, Amazon o TikTok.

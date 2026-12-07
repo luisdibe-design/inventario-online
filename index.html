@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="es">
 <head>
-<link rel="manifest" href="manifest.webmanifest?v=120">
+<link rel="manifest" href="manifest.webmanifest?v=85">
 <meta name="theme-color" content="#0b0d10">
 <link rel="icon" type="image/png" sizes="64x64" href="favicon-64-v2.png">
 <link rel="apple-touch-icon" sizes="192x192" href="icon-192-v2.png">
@@ -294,16 +294,13 @@
     <option value="merma">Mermas</option>
     <option value="good_return">Devoluciones en buen estado</option>
     <option value="ml_delivered">Mercado Libre — ventas entregadas (Bikebeat)</option>
-    <option value="tiktok_sales">TikTok Shop — historial de ventas (Bikebeat)</option>
     <option value="amazon_sales">Amazon — ventas históricas (Bikebeat)</option>
   </select></label>
   <label style="flex:1;min-width:160px">Desde<input id="from" type="date"></label>
   <label style="flex:1;min-width:160px">Hasta<input id="to" type="date"></label>
   <label id="mlReportLogisticsWrap" class="hidden" style="flex:1;min-width:180px">Logística<select id="mlReportLogistics"><option value="">Todas (Full + Drop Off)</option><option value="fulfillment">Full</option><option value="xd_drop_off">Drop Off</option><option value="drop_off">Drop Off (tipo alternativo)</option></select></label>
-  <label id="tiktokReportStatusWrap" class="hidden" style="flex:1;min-width:180px">Estatus del pedido<select id="tiktokReportStatus"><option value="">Todos los estatus</option><option value="UNPAID">Sin pagar</option><option value="ON_HOLD">En espera</option><option value="AWAITING_SHIPMENT">Por enviar</option><option value="AWAITING_COLLECTION">Pendiente de recolección</option><option value="IN_TRANSIT">En tránsito</option><option value="DELIVERED">Entregado</option><option value="COMPLETED">Completado</option><option value="CANCELLED">Cancelado</option></select></label>
 </div>
 <div id="mlReportNotice" class="status hidden">Este reporte consulta únicamente pedidos de Mercado Libre entregados en la base Bikebeat. No incluye cancelados, devoluciones ni pedidos en tránsito. Si faltan precios en la vista de Supabase, se mostrarán en blanco, no como $0.</div>
-<div id="tiktokReportNotice" class="status hidden">Historial de pedidos y productos vendidos en TikTok Shop BIKEBEAT. Muestra el estatus actual del pedido y de cada producto, las fechas de entrega disponibles, el historial de cambios y la referencia del movimiento. Los pedidos históricos anteriores al registro de cambios muestran su primer estatus conocido, no una reconstrucción de estados que TikTok no notificó.</div>
 <div id="amazonReportNotice" class="status hidden">Histórico de pedidos de Amazon asociados a BIKEBEAT. Incluye el estado de cada pedido; los importes faltantes se muestran en blanco. Es un reporte de consulta: no descuenta inventario ni crea movimientos.</div>
 <div class="row" style="margin-top:10px">
   <button onclick="report()">Consultar reporte</button>
@@ -761,13 +758,41 @@ async function loadKitModule(){
   status.textContent=`Base ${activeBaseName()}: ${kitModuleProducts.length} productos consultados y ${(recipes||[]).length} receta(s). Kits calculados restando ${(reservations||[]).length} reservas activas y 1 pieza de seguridad por componente. La consulta no modifica existencias.`;
  }catch(e){console.error('KIT_MODULE_LOAD',e);status.textContent='No se pudo cargar el módulo: '+(e?.message||String(e));}
 }
+function kitComponentLabel(product){
+ return product?`${product.sku||'Sin SKU'} · ${product.name} (stock: ${Number(product.stock||0)})`:'';
+}
 function addKitComponentRow(productId='',quantity=1){
  const host=document.getElementById('kitComponentsEditor');if(!host)return;
- const id=++kitComponentRowCounter;
- const opts='<option value="">Selecciona SKU componente</option>'+kitModuleProducts.filter(p=>p.active!==false).map(p=>`<option value="${kitEsc(p.id)}" ${p.id===productId?'selected':''}>${kitEsc(p.sku||'Sin SKU')} · ${kitEsc(p.name)} (stock: ${Number(p.stock||0)})</option>`).join('');
- const row=document.createElement('div');row.className='kit-component-row editgrid';row.dataset.rowId=String(id);row.style.cssText='grid-template-columns:minmax(220px,1fr) 130px auto;align-items:end;margin:8px 0;padding:10px;border:1px solid #343b45;border-radius:10px';
- row.innerHTML=`<label>SKU componente<select class="kit-component-product">${opts}</select></label><label>Piezas por kit<input class="kit-component-qty" type="number" min="1" step="1" value="${Math.max(1,Math.floor(Number(quantity)||1))}"></label><button type="button" class="ghost" onclick="this.closest('.kit-component-row').remove()">Quitar</button>`;
+ const selected=kitModuleProducts.find(p=>p.id===productId&&p.active!==false);
+ const row=document.createElement('div');row.className='kit-component-row editgrid';row.dataset.rowId=String(++kitComponentRowCounter);row.style.cssText='grid-template-columns:minmax(220px,1fr) 130px auto;align-items:end;margin:8px 0;padding:10px;border:1px solid #343b45;border-radius:10px';
+ row.innerHTML=`<label>SKU componente
+   <input type="search" class="kit-component-search" autocomplete="off" placeholder="Teclea SKU o descripción..." value="${kitEsc(selected?kitComponentLabel(selected):'')}" oninput="searchKitComponent(this)" onfocus="searchKitComponent(this)" aria-label="Buscar SKU componente">
+   <input type="hidden" class="kit-component-product" value="${kitEsc(selected?.id||'')}">
+   <div class="kit-component-matches" style="position:relative;z-index:5"></div>
+   <small class="kit-component-selected muted">${selected?'Seleccionado: '+kitEsc(selected.sku||selected.name):'Escribe para buscar y selecciona un producto.'}</small>
+ </label>
+ <label>Piezas por kit<input class="kit-component-qty" type="number" min="1" step="1" value="${Math.max(1,Math.floor(Number(quantity)||1))}"></label>
+ <button type="button" class="ghost" onclick="this.closest('.kit-component-row').remove()">Quitar</button>`;
  host.appendChild(row);
+}
+function searchKitComponent(input){
+ const row=input?.closest('.kit-component-row');if(!row)return;
+ const hidden=row.querySelector('.kit-component-product'),out=row.querySelector('.kit-component-matches'),selected=row.querySelector('.kit-component-selected');
+ const q=String(input.value||'').trim().toLocaleLowerCase('es-MX');
+ hidden.value='';
+ if(selected)selected.textContent='Selecciona un resultado para asignar el SKU.';
+ if(!q){out.innerHTML='';return;}
+ const matches=kitModuleProducts.filter(p=>p.active!==false&&[p.sku,p.name].some(v=>String(v||'').toLocaleLowerCase('es-MX').includes(q))).slice(0,30);
+ if(!matches.length){out.innerHTML='<div class="status">No se encontraron productos activos.</div>';return;}
+ out.innerHTML='<div class="card" style="max-height:220px;overflow:auto;padding:6px;margin-top:4px">'+matches.map(p=>`<button type="button" class="ghost" style="display:block;width:100%;text-align:left;margin:2px 0" onclick="chooseKitComponent(this,'${kitEsc(p.id)}')">${kitEsc(p.sku||'Sin SKU')} · ${kitEsc(p.name)} <small>(stock: ${Number(p.stock||0)})</small></button>`).join('')+'</div>';
+}
+function chooseKitComponent(button,productId){
+ const row=button?.closest('.kit-component-row');if(!row)return;
+ const product=kitModuleProducts.find(p=>p.id===productId&&p.active!==false);if(!product)return;
+ row.querySelector('.kit-component-product').value=product.id;
+ row.querySelector('.kit-component-search').value=kitComponentLabel(product);
+ row.querySelector('.kit-component-matches').innerHTML='';
+ row.querySelector('.kit-component-selected').textContent=`Seleccionado: ${product.sku||'Sin SKU'} · ${product.name}`;
 }
 function resetKitEditor(){kitEditingRecipeId=null;document.getElementById('kitProductSelect').value='';document.getElementById('kitRecipeNotes').value='';document.getElementById('kitComponentsEditor').innerHTML='';document.getElementById('kitEditorStatus').textContent='';addKitComponentRow();}
 async function editKitRecipe(id){
@@ -779,7 +804,10 @@ async function editKitRecipe(id){
 async function saveKitRecipe(){
  const status=document.getElementById('kitEditorStatus');if(!isAdminSession())return status.textContent='Solo un administrador puede configurar kits.';
  const kitId=document.getElementById('kitProductSelect').value;const notes=document.getElementById('kitRecipeNotes').value.trim();
- const rows=[...document.querySelectorAll('#kitComponentsEditor .kit-component-row')].map(row=>({component_product_id:row.querySelector('.kit-component-product').value,quantity:Number(row.querySelector('.kit-component-qty').value)})).filter(x=>x.component_product_id);
+ const componentRows=[...document.querySelectorAll('#kitComponentsEditor .kit-component-row')];
+ const unselected=componentRows.find(row=>row.querySelector('.kit-component-search').value.trim()&&!row.querySelector('.kit-component-product').value);
+ if(unselected)return status.textContent='Selecciona un producto de la lista de resultados para cada SKU que escribiste.';
+ const rows=componentRows.map(row=>({component_product_id:row.querySelector('.kit-component-product').value,quantity:Number(row.querySelector('.kit-component-qty').value)})).filter(x=>x.component_product_id);
  if(!kitId)return status.textContent='Selecciona el producto/SKU que representa el kit.';
  if(!rows.length)return status.textContent='Agrega por lo menos un SKU componente.';
  if(rows.some(x=>!Number.isInteger(x.quantity)||x.quantity<1))return status.textContent='Cada cantidad debe ser un número entero de piezas igual o mayor que 1.';
@@ -1324,90 +1352,6 @@ function movementDateBounds(date){
 }
 
 
-// V118: detalle individual de nuevas salidas automáticas Amazon Easy Ship.
-// El corte evita incorporar pedidos/movimientos históricos a esta vista nueva.
-const AMAZON_EASY_SHIP_DETAIL_CUTOFF='2026-11-28T02:50:00.000Z';
-function formatAmazonMovementDate(value,includeTime=true){
-  if(!value)return 'No disponible';
-  const d=new Date(value);if(!Number.isFinite(d.getTime()))return 'No disponible';
-  const options=includeTime?{dateStyle:'medium',timeStyle:'short'}:{dateStyle:'medium'};
-  return new Intl.DateTimeFormat('es-MX',{timeZone:'America/Mexico_City',...options}).format(d);
-}
-function formatAmazonMoney(value){
-  const amount=Number(value||0);
-  return '$'+amount.toLocaleString('es-MX',{minimumFractionDigits:2,maximumFractionDigits:2});
-}
-function formatAmazonDateWindow(windowValue){
-  if(!windowValue)return 'Amazon aún no informa esta fecha';
-  const from=windowValue.earliestDateTime||windowValue.earliest||null;
-  const to=windowValue.latestDateTime||windowValue.latest||null;
-  if(from&&to){
-    const a=formatAmazonMovementDate(from,false),b=formatAmazonMovementDate(to,false);
-    return a===b?a:a+' – '+b;
-  }
-  if(from||to)return formatAmazonMovementDate(from||to,false);
-  return 'Amazon aún no informa esta fecha';
-}
-async function appendNewAmazonEasyShipMovementDetails(out,movementRows,productMap){
-  const cutoff=Date.parse(AMAZON_EASY_SHIP_DETAIL_CUTOFF);
-  const rows=(movementRows||[]).filter(m=>
-    m.type==='salida' && m.channel==='Amazon' &&
-    String(m.reference||'').startsWith('AMZ-') &&
-    /easy[\s_-]*ship/i.test(String(m.notes||'')) &&
-    Number.isFinite(Date.parse(m.created_at||'')) && Date.parse(m.created_at)>=cutoff
-  );
-  if(!rows.length)return;
-  const orderIds=[...new Set(rows.map(m=>m.order_ref).filter(Boolean))];
-  if(!orderIds.length)return;
-  const orderMap=new Map(),itemMap=new Map();
-  for(let i=0;i<orderIds.length;i+=100){
-    const batch=orderIds.slice(i,i+100);
-    const [ordersResult,itemsResult]=await Promise.all([
-      supa.from('amazon_orders').select('amazon_order_id,purchase_date,last_update_date,order_status,raw_order').eq('inventory_base','BIKEBEAT').in('amazon_order_id',batch),
-      supa.from('amazon_order_items').select('amazon_order_id,seller_sku,asin,product_id,quantity_ordered').in('amazon_order_id',batch)
-    ]);
-    if(ordersResult.error)throw ordersResult.error;
-    if(itemsResult.error)throw itemsResult.error;
-    (ordersResult.data||[]).forEach(o=>orderMap.set(o.amazon_order_id,o));
-    for(const item of(itemsResult.data||[])){const list=itemMap.get(item.amazon_order_id)||[];list.push(item);itemMap.set(item.amazon_order_id,list);}
-  }
-  const byOrder=new Map();
-  for(const movement of rows){const list=byOrder.get(movement.order_ref)||[];list.push(movement);byOrder.set(movement.order_ref,list);}
-  const cards=[...byOrder.entries()].map(([orderId,orderMovements])=>{
-    const order=orderMap.get(orderId)||{},raw=order.raw_order||{},fulfillment=raw.fulfillment||{};
-    const items=itemMap.get(orderId)||[];
-    const orderTotal=orderMovements.reduce((sum,m)=>sum+(Number(m.quantity||0)*Number(m.unit_price||0)),0);
-    const lines=orderMovements.map(m=>{
-      const product=productMap[m.product_id]||{};
-      const item=items.find(x=>x.product_id&&x.product_id===m.product_id)||items[0]||{};
-      const skuFromNote=String(m.notes||'').match(/SKU Amazon\\s+([^;,.\\s]+)/i);
-      const asinFromNote=String(m.notes||'').match(/ASIN\\s+([^;,.\\s]+)/i);
-      const quantity=Number(m.quantity||0),unitPrice=Number(m.unit_price||0),lineTotal=quantity*unitPrice;
-      return '<div class="editbox" style="margin:7px 0;padding:9px">'+
-        '<b>'+esc(product.name||'Producto')+'</b>'+
-        '<div class="muted">SKU BIKEBEAT: '+esc(product.sku||'—')+' · SKU Amazon: '+esc(item.seller_sku||skuFromNote?.[1]||'—')+'</div>'+
-        '<div class="muted">ASIN: '+esc(item.asin||asinFromNote?.[1]||'—')+' · Cantidad descontada: <b>'+quantity+'</b></div>'+
-        '<div class="muted">Precio unitario: <b>'+formatAmazonMoney(unitPrice)+'</b> · Total de este producto: <b>'+formatAmazonMoney(lineTotal)+'</b></div>'+
-      '</div>';
-    }).join('');
-    const movementDate=orderMovements.map(m=>m.movement_date).filter(Boolean).sort().map(v=>formatAmazonMovementDate(v)).join(' · ');
-    return '<article class="card" style="margin:9px 0;padding:11px;border:1px solid var(--line)">'+
-      '<div style="font-weight:800">Pedido Amazon: '+esc(orderId)+'</div>'+
-      '<div class="muted">Estado: <b>'+esc(order.order_status||fulfillment.fulfillmentStatus||'No disponible')+'</b> · Modalidad: Easy Ship</div>'+
-      '<div class="muted" style="margin-top:7px">Fecha de compra: <b>'+esc(formatAmazonMovementDate(order.purchase_date))+'</b></div>'+
-      '<div class="muted">Fecha de creación del pedido: <b>'+esc(formatAmazonMovementDate(raw.createdTime))+'</b></div>'+
-      '<div class="muted">Fecha de salida del inventario: <b>'+esc(movementDate||'No disponible')+'</b></div>'+
-      '<div class="muted">Fecha límite para enviar: <b>'+esc(formatAmazonDateWindow(fulfillment.shipByWindow))+'</b></div>'+
-      '<div class="muted">Entrega estimada por Amazon: <b>'+esc(formatAmazonDateWindow(fulfillment.deliverByWindow||fulfillment.deliveryWindow))+'</b></div>'+
-      (order.last_update_date?'<div class="muted">Última actualización Amazon: '+esc(formatAmazonMovementDate(order.last_update_date))+'</div>':'')+
-      '<div style="margin-top:8px"><b>Productos del pedido</b>'+lines+'</div>'+
-      '<div class="editbox" style="margin-top:9px;padding:10px;font-weight:800">Monto total del pedido (productos descontados): '+formatAmazonMoney(orderTotal)+'</div>'+
-    '</article>';
-  }).join('');
-  out.innerHTML+='<details open style="margin-top:12px"><summary><b>Pedidos Amazon Easy Ship · nuevas salidas automáticas</b> · '+byOrder.size+' pedido(s) · '+rows.reduce((n,m)=>n+Number(m.quantity||0),0)+' pieza(s)</summary><div style="margin-top:8px">'+cards+'</div><p class="muted">Se muestran únicamente salidas automáticas nuevas. Las fechas de entrega y envío son ventanas estimadas informadas por Amazon, no confirmaciones de entrega real. El historial anterior permanece sin cambios.</p></details>';
-}
-
-
 async function loadSelectedMovementProcessed(){
   const out=document.getElementById('movementProcessedOut');
   if(!out||!moveContext?.partyId)return;
@@ -1418,7 +1362,7 @@ async function loadSelectedMovementProcessed(){
   const field=requestContext.type==='entrada'?'supplier_id':'customer_id';
   const date=requestContext.date;
   const bounds=movementDateBounds(date);
-  const {data,error}=await queryMovementsForSelectedDay(date,requestContext.type,field,requestContext.partyId,'id,type,product_id,quantity,unit_price,order_ref,reference,channel,notes,created_at,movement_date',moveContext.partyName);
+  const {data,error}=await queryMovementsForSelectedDay(date,requestContext.type,field,requestContext.partyId,'id,product_id,quantity,unit_price,order_ref,reference,channel,notes,created_at,movement_date',moveContext.partyName);
   if(requestSeq!==window.__movementProcessedRequestSeq)return;
   if(error){out.innerHTML='<div class="status" style="color:#ff9aa7">No se pudo cargar la lista registrada: '+esc(error.message)+'</div>';return}
   const ids=[...new Set((data||[]).map(x=>x.product_id).filter(Boolean))];
@@ -1434,7 +1378,6 @@ async function loadSelectedMovementProcessed(){
   const pieces=arr.reduce((a,x)=>a+x.qty,0);
   const totalAmount=arr.reduce((sum,x)=>sum+Number(x.total||0),0);
   out.innerHTML='<details open><summary><b>Movimientos registrados</b> · '+arr.length+' producto(s) · '+pieces+' pieza(s)'+(isAdminSession()?' · Monto total: '+moneyMX(totalAmount):'')+'</summary><div class="movement-processed-list">'+arr.map(x=>{const pid=escJs(x.id);return `<div class="card saved-move-item" style="margin:8px 0;padding:10px"><div class="saved-move-main"><div style="min-width:0"><div style="font-weight:700">${esc(x.p.name||'Producto')}</div><div class="muted" style="margin-top:2px">SKU: ${esc(x.p.sku||'—')} · Código: ${esc(x.p.barcode||'—')}</div>${isAdminSession()?`<div class="muted" style="margin-top:5px">Valor unitario: ${moneyMX(x.qty?x.total/x.qty:0)} · Total por ${x.qty} pieza(s): <b>${moneyMX(x.total)}</b></div>`:''}</div><div class="saved-move-qty"><span class="muted">Piezas</span><b>${x.qty}</b>${x.protected?'<span class="muted" title="Movimiento documental; no modifica existencias">Registro protegido</span>':`<button type="button" class="ghost saved-adjust-btn" onclick="toggleSavedAdjust('${pid}',${x.qty},'setup-')">⚙️ Ajustar</button>`}</div></div><div id="setup-adjust-${pid}" class="hidden editbox" style="margin-top:8px"><div class="muted">Cantidad actualmente grabada: <b>${x.qty}</b></div><div class="row" style="align-items:center;margin-top:8px"><button type="button" class="ghost" onclick="changeSavedAdjust('${pid}',-1,'setup-')">−</button><input id="setup-adjustQty-${pid}" type="number" min="0" step="1" value="${x.qty}" style="text-align:center;font-size:18px;font-weight:700"><button type="button" class="ghost" onclick="changeSavedAdjust('${pid}',1,'setup-')">+</button></div><div class="row" style="margin-top:8px"><button type="button" onclick="saveSavedAdjust('${pid}',${x.qty},'setup-')">💾 Guardar</button><button type="button" class="ghost" onclick="toggleSavedAdjust('${pid}',${x.qty},'setup-')">Cancelar</button></div><div id="setup-adjustMsg-${pid}" class="muted" style="margin-top:5px"></div></div></div>`}).join('')+'</div></details>';
-  if(requestContext.type==='salida' && activeBaseKey==='bikebeat' && /amazon\s+easy/i.test(String(moveContext.partyName||''))){try{await appendNewAmazonEasyShipMovementDetails(out,data,pmap)}catch(e){console.warn('AMAZON_EASY_SHIP_MOVEMENT_DETAILS',e);out.innerHTML+='<div class="status">No se pudieron consultar las fechas del pedido Amazon: '+esc(e?.message||String(e))+'</div>'}}
 }
 
 async function selectMovementParty(id,name){
@@ -2368,24 +2311,21 @@ function reportTypeChanged(){
   const type=document.getElementById('reportType').value;
   const isInventory=type==='inventory';
   const isMlDelivered=type==='ml_delivered';
-  const isTikTokSales=type==='tiktok_sales';
   const isAmazonSales=type==='amazon_sales';
   document.getElementById('from').disabled=isInventory;
   document.getElementById('to').disabled=isInventory;
   document.getElementById('mlReportLogisticsWrap').classList.toggle('hidden',!isMlDelivered);
-  document.getElementById('tiktokReportStatusWrap').classList.toggle('hidden',!isTikTokSales);
   document.getElementById('mlReportNotice').classList.toggle('hidden',!isMlDelivered);
-  document.getElementById('tiktokReportNotice').classList.toggle('hidden',!isTikTokSales);
   document.getElementById('amazonReportNotice').classList.toggle('hidden',!isAmazonSales);
   document.getElementById('mlReconcileBtn').classList.toggle('hidden',!isMlDelivered);
-  document.getElementById('reportMsg').textContent=isInventory?'Este reporte muestra el inventario actual; el periodo no aplica.':(isMlDelivered?'Reporte de ventas entregadas de Mercado Libre en Bikebeat.':(isTikTokSales?'Historial de ventas y estatus de TikTok Shop en Bikebeat.':(isAmazonSales?'Histórico de pedidos Amazon de Bikebeat.':'')));
+  document.getElementById('reportMsg').textContent=isInventory?'Este reporte muestra el inventario actual; el periodo no aplica.':(isMlDelivered?'Reporte de ventas entregadas de Mercado Libre en Bikebeat.':(isAmazonSales?'Histórico de pedidos Amazon de Bikebeat.':''));
   currentReportRows=[];
   currentReportHeaders=[];
   document.getElementById('reportOut').innerHTML='';
   document.getElementById('exportExcelBtn').disabled=true;
   document.getElementById('exportPdfBtn').disabled=true;
 }
-function reportLabel(type){return ({inventory:'Inventario por producto',out:'Reporte de movimientos — salidas',in:'Reporte de movimientos — entradas',merma:'Reporte de mermas',good_return:'Reporte de devoluciones en buen estado',amazon_sales:'Amazon — ventas históricas (Bikebeat)',ml_delivered:'Mercado Libre — ventas entregadas (Bikebeat)',tiktok_sales:'TikTok Shop — historial de ventas (Bikebeat)'})[type]||'Reporte'}
+function reportLabel(type){return ({inventory:'Inventario por producto',out:'Reporte de movimientos — salidas',in:'Reporte de movimientos — entradas',merma:'Reporte de mermas',good_return:'Reporte de devoluciones en buen estado',amazon_sales:'Amazon — ventas históricas (Bikebeat)',ml_delivered:'Mercado Libre — ventas entregadas (Bikebeat)'})[type]||'Reporte'}
 function reportDateRange(){return {from:document.getElementById('from').value,to:document.getElementById('to').value}}
 function formatReportDate(v){const s=String(v||'');if(!s)return '';const m=s.match(/^(\d{4})-(\d{2})-(\d{2})/);return m?`${m[3]}/${m[2]}/${m[1].slice(-2)}`:s}
 function setReportReady(rows,headers,title){currentReportRows=rows;currentReportHeaders=headers;currentReportTitle=title;document.getElementById('exportExcelBtn').disabled=!rows.length;document.getElementById('exportPdfBtn').disabled=!rows.length}
@@ -2464,25 +2404,13 @@ window.reconcileMlDeliveredReport = async function(){
   finally{if(btn){btn.disabled=false;btn.textContent='↻ Recuperar ventas ML faltantes';}}
 };
 
-async function fetchReportPages(buildQuery,pageSize=1000){
-  const all=[];
-  for(let offset=0;offset<1000000;offset+=pageSize){
-    const {data,error}=await buildQuery().range(offset,offset+pageSize-1);
-    if(error)throw error;
-    const page=data||[];
-    all.push(...page);
-    if(page.length<pageSize)break;
-  }
-  return all;
-}
 async function report(){
   const type=document.getElementById('reportType').value, range=reportDateRange(), out=document.getElementById('reportOut'), msg=document.getElementById('reportMsg');
   out.innerHTML='';msg.textContent='Consultando…';setReportReady([],[],reportLabel(type));
   let rows=[],headers=[],title=reportLabel(type);
   if(type==='inventory'){
-    let data;
-    try{data=await fetchReportPages(()=>supa.from('products').select('sku,barcode,name,description,unit,stock,min_stock,purchase_price,sale_price,active').order('name'));}
-    catch(error){msg.textContent='Error: '+error.message;return}
+    const {data,error}=await supa.from('products').select('sku,barcode,name,description,unit,stock,min_stock,purchase_price,sale_price,active').order('name').limit(5000);
+    if(error){msg.textContent='Error: '+error.message;return}
     headers=['SKU','Código de barras','Producto','Descripción','Unidad','Stock','Stock mínimo','Precio compra','Precio venta','Estado'];
     rows=(data||[]).map(p=>[p.sku||'',p.barcode||'',p.name||'',p.description||'',p.unit||'',Number(p.stock||0),Number(p.min_stock||0),Number(p.purchase_price||0),Number(p.sale_price||0),p.active?'Activo':'Inactivo']);
   }else if(type==='ml_delivered'){
@@ -2491,65 +2419,14 @@ async function report(){
     const endExclusive=new Date(range.to+'T00:00:00');
     endExclusive.setDate(endExclusive.getDate()+1);
     const endExclusiveISODate=`${endExclusive.getFullYear()}-${String(endExclusive.getMonth()+1).padStart(2,'0')}-${String(endExclusive.getDate()).padStart(2,'0')}`;
+    let q=supa.from('mercadolibre_bikebeat_delivered_sales').select('order_id,shipment_id,logistic_type,shipment_status,order_date,ml_item_id,sku,barcode,description,quantity,unit_sale_price,line_total,currency_id,stock_action,outbound_movement_id');
+    q=q.gte('order_date',range.from+'T00:00:00').lt('order_date',endExclusiveISODate+'T00:00:00');
     const logistics=document.getElementById('mlReportLogistics').value;
-    let data=[],queryError=null;
-    for(let offset=0;offset<50000;offset+=1000){
-      let q=supa.from('mercadolibre_bikebeat_delivered_sales').select('order_id,shipment_id,logistic_type,shipment_status,order_date,ml_item_id,sku,barcode,description,quantity,unit_sale_price,line_total,currency_id,stock_action,outbound_movement_id');
-      q=q.gte('order_date',range.from+'T00:00:00').lt('order_date',endExclusiveISODate+'T00:00:00');
-      if(logistics)q=q.eq('logistic_type',logistics);
-      const page=await q.order('order_date',{ascending:false}).range(offset,offset+999);
-      if(page.error){queryError=page.error;break}
-      data.push(...(page.data||[]));
-      if((page.data||[]).length<1000)break;
-    }
-    if(queryError){msg.textContent='No se pudo consultar la vista de ventas de Mercado Libre: '+queryError.message;return}
+    if(logistics)q=q.eq('logistic_type',logistics);
+    const {data,error}=await q.order('order_date',{ascending:false}).limit(10000);
+    if(error){msg.textContent='No se pudo consultar la vista de ventas de Mercado Libre: '+error.message;return}
     headers=['Fecha de pedido','Pedido ML','Envío','Logística','Estado de envío','SKU','Código de barras','Descripción del producto','Cantidad','Precio unitario de venta','Importe de línea','Moneda','Registro de inventario','ID movimiento de salida'];
     rows=(data||[]).map(r=>[formatReportDate(r.order_date),r.order_id||'',r.shipment_id||'',r.logistic_type||'',r.shipment_status||'',r.sku||'',r.barcode||'',r.description||'',Number(r.quantity||0),r.unit_sale_price==null?'':Number(r.unit_sale_price),r.line_total==null?'':Number(r.line_total),r.currency_id||'',r.stock_action||'',r.outbound_movement_id||'']);
-  }else if(type==='tiktok_sales'){
-    if(activeBaseKey!=='bikebeat'){msg.textContent='Este reporte está disponible en la base Bikebeat. Cambia a Bikebeat y vuelve a consultar.';return}
-    if(!range.from||!range.to){msg.textContent='Selecciona las fechas Desde y Hasta.';return}
-    const endExclusive=new Date(range.to+'T00:00:00');
-    endExclusive.setDate(endExclusive.getDate()+1);
-    const endExclusiveISODate=`${endExclusive.getFullYear()}-${String(endExclusive.getMonth()+1).padStart(2,'0')}-${String(endExclusive.getDate()).padStart(2,'0')}`;
-    const selectedStatus=document.getElementById('tiktokReportStatus')?.value||null;
-    const fromISO=range.from+'T00:00:00-06:00';
-    const toISO=endExclusiveISODate+'T00:00:00-06:00';
-    let records=[],queryError=null;
-    for(let offset=0;offset<50000;offset+=1000){
-      const page=await supa.rpc('get_tiktok_sales_history',{p_from:fromISO,p_to:toISO,p_status:selectedStatus}).range(offset,offset+999);
-      if(page.error){queryError=page.error;break}
-      records.push(...(page.data||[]));
-      if((page.data||[]).length<1000)break;
-    }
-    if(queryError){msg.textContent='No se pudo consultar el historial de TikTok: '+queryError.message;return}
-    const fmtDateTime=value=>{
-      if(!value)return '';
-      const d=new Date(value);if(Number.isNaN(d.getTime()))return '';
-      return new Intl.DateTimeFormat('es-MX',{timeZone:'America/Mexico_City',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false}).format(d);
-    };
-    const statusLabel=value=>({
-      UNPAID:'Sin pagar',ON_HOLD:'En espera',AWAITING_SHIPMENT:'Por enviar',
-      AWAITING_COLLECTION:'Pendiente de recolección',IN_TRANSIT:'En tránsito',
-      DELIVERED:'Entregado',COMPLETED:'Completado',CANCELLED:'Cancelado'
-    }[String(value||'').toUpperCase()]||value||'');
-    const historyText=items=>(Array.isArray(items)?items:[]).map(h=>{
-      const when=fmtDateTime(h.changed_at);
-      const transition=h.previous_status?statusLabel(h.previous_status)+' → ':'';
-      return transition+statusLabel(h.new_status)+(when?' ('+when+')':'')+(h.is_backfill?' [primer estatus conocido]':'');
-    }).join(' | ');
-    headers=['Fecha de venta','Pedido TikTok','SKU vendedor','Producto','Cantidad','Estatus del pedido','Estatus del producto','Fecha de entrega','Fecha entrega SKU','Precio unitario','Importe de línea','Moneda','Logística','Estado de inventario','ID movimiento de salida','ID reverso','Historial del pedido','Historial del producto'];
-    rows=records.map(r=>[
-      fmtDateTime(r.order_created_at),r.tiktok_order_id||'',r.seller_sku||'',r.product_name||'',
-      Number(r.quantity||0),statusLabel(r.order_status),statusLabel(r.item_status),
-      fmtDateTime(r.order_delivered_at),fmtDateTime(r.item_delivered_at),
-      r.unit_sale_price==null?'':Number(r.unit_sale_price),r.line_total==null?'':Number(r.line_total),
-      r.currency||'',r.shipping_type||'',r.inventory_state||'',r.debit_movement_id||'',
-      r.reversal_movement_id||'',historyText(r.order_status_history),historyText(r.item_status_history)
-    ]);
-    const uniqueOrders=new Set(records.map(r=>r.tiktok_order_id).filter(Boolean));
-    const deliveredOrders=new Set(records.filter(r=>r.order_status==='DELIVERED'||r.item_status==='DELIVERED').map(r=>r.tiktok_order_id));
-    title=reportLabel(type);
-    msg.textContent=`${records.length} línea(s) de venta · ${uniqueOrders.size} pedido(s) · ${deliveredOrders.size} pedido(s) con algún artículo entregado. Incluye el estatus actual y los cambios conservados.`;
   }else if(type==='amazon_sales'){
     if(activeBaseKey!=='bikebeat'){msg.textContent='Este reporte está disponible en la base Bikebeat. Cambia a Bikebeat y vuelve a consultar.';return}
     if(!range.from||!range.to){msg.textContent='Selecciona las fechas Desde y Hasta.';return}
@@ -2589,18 +2466,16 @@ async function report(){
     const endExclusive=new Date(range.to+'T00:00:00');
     endExclusive.setDate(endExclusive.getDate()+1);
     const endExclusiveISODate=`${endExclusive.getFullYear()}-${String(endExclusive.getMonth()+1).padStart(2,'0')}-${String(endExclusive.getDate()).padStart(2,'0')}`;
-    let data;
-    try{data=await fetchReportPages(()=>supa.from('movements').select('movement_date,type,quantity,unit_price,order_ref,reference,channel,notes,products(name,sku,barcode),suppliers(name),customers(name)').eq('type',dbType).gte('movement_date',range.from+'T00:00:00').lt('movement_date',endExclusiveISODate+'T00:00:00').order('movement_date',{ascending:false}));}
-    catch(error){msg.textContent='Error: '+error.message;return}
+    const {data,error}=await supa.from('movements').select('movement_date,type,quantity,unit_price,order_ref,reference,channel,notes,products(name,sku,barcode),suppliers(name),customers(name)').eq('type',dbType).gte('movement_date',range.from+'T00:00:00').lt('movement_date',endExclusiveISODate+'T00:00:00').order('movement_date',{ascending:false}).limit(5000);
+    if(error){msg.textContent='Error: '+error.message;return}
     const partyHeader=dbType==='entrada'?'Proveedor':'Cliente / Paquetería';
     headers=['Fecha','Canal','SKU','Código de barras','Producto',partyHeader,'Cantidad','Monto unitario','Monto total','Pedido / factura'];
     rows=(data||[]).map(m=>{const transferNote=String(m.notes||'');const channel=m.channel||(/mercado libre|pedido ML:/i.test(transferNote)?'Mercado Libre':'');let partyName=dbType==='entrada'?(m.suppliers?.name||''):(m.customers?.name||'');if(channel==='Mercado Libre Full')partyName='ML BikerBeat Full';else if(channel==='Entrada de ODKL')partyName='ODKL';else if(channel==='Salida a BIKERBEAT')partyName='BIKEBEAT';else if(dbType==='salida'&&/transferencia de inventario hacia ODKL/i.test(transferNote))partyName='ODKL';else if(dbType==='salida'&&/transferencia de inventario hacia Bikebeat/i.test(transferNote))partyName=activeBaseKey==='odkl'?'BIKEBEAT':'BIKEBEAT';return [formatReportDate(m.movement_date),channel,m.products?.sku||'',m.products?.barcode||'',m.products?.name||'',partyName,Number(m.quantity||0),Number(m.unit_price||0),Number(m.quantity||0)*Number(m.unit_price||0),m.order_ref||m.reference||''];});
   }else{
     if(!range.from||!range.to){msg.textContent='Selecciona las fechas Desde y Hasta.';return}
     const returnType=type==='merma'?'merma':'devolucion_buen_estado';
-    let data;
-    try{data=await fetchReportPages(()=>supa.from('returns').select('return_date,quantity,unit_price,products(name,sku,barcode)').eq('return_type',returnType).gte('return_date',range.from).lte('return_date',range.to).order('return_date',{ascending:false}));}
-    catch(error){msg.textContent='Error: '+error.message;return}
+    const {data,error}=await supa.from('returns').select('return_date,quantity,unit_price,products(name,sku,barcode)').eq('return_type',returnType).gte('return_date',range.from).lte('return_date',range.to).order('return_date',{ascending:false}).limit(5000);
+    if(error){msg.textContent='Error: '+error.message;return}
     headers=['Fecha','SKU','Código de barras','Producto','Piezas','Monto unitario','Monto total'];
     rows=(data||[]).map(r=>[formatReportDate(r.return_date),r.products?.sku||'',r.products?.barcode||'',r.products?.name||'',Number(r.quantity||0),Number(r.unit_price||0),Number(r.quantity||0)*Number(r.unit_price||0)]);
   }
