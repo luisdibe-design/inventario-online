@@ -1137,8 +1137,9 @@ const failed=checks.find(r=>r.error);if(failed)throw new Error('No fue posible v
 const labels=['movimientos','devoluciones o mermas','recetas de kits','componentes de kits','asociaciones Amazon','partidas de pedidos Amazon'];
 const found=checks.map((r,i)=>r.data&&r.data.length?labels[i]:null).filter(Boolean);
 if(found.length){alert('No se puede eliminar '+productLabel+' porque tiene referencias en: '+found.join(', ')+'. Para conservar el historial, cambia su Estado a Inactivo en Editar producto.');return;}
-const result=await supa.from('products').delete().eq('id',id);if(result.error)throw result.error;
-alert('Producto '+productLabel+' eliminado.');await loadProducts();
+const result=await supa.from('products').delete().eq('id',id).select('id');if(result.error)throw result.error;
+if(!result.data||result.data.length===0){alert('No se eliminó '+productLabel+'. La base de datos no confirmó el borrado.');return;}
+alert('Producto '+productLabel+' eliminado correctamente.');await loadProducts();
 }catch(e){alert('No se pudo eliminar el producto: '+(e&&e.message?e.message:String(e)));}
 }
 function editProduct(id){const q=document.getElementById('q');if(q)q.value='';document.getElementById('edit-'+id).classList.toggle('hidden')}
