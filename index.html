@@ -354,7 +354,7 @@
       <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px">
         <label>RFC del emisor<input id="invoiceIssuerRfc" maxlength="13" placeholder="RFC"></label>
         <label>Razón social del emisor<input id="invoiceIssuerName" placeholder="Razón social como aparece en SAT"></label>
-        <label>Régimen fiscal<select id="invoiceIssuerRegime"><option value="">Seleccionar…</option><option value="601">601 - General de Ley Personas Morales</option><option value="603">603 - Personas Morales con Fines no Lucrativos</option><option value="605">605 - Sueldos y Salarios</option><option value="606">606 - Arrendamiento</option><option value="612">612 - Personas Físicas con Actividades Empresariales y Profesionales</option><option value="626">626 - Régimen Simplificado de Confianza</option></select></label>
+        <label>Régimen fiscal (clave SAT)<input id="invoiceIssuerRegime" inputmode="numeric" maxlength="3" placeholder="Ej. 601, 612, 626"></label>
         <label>Código postal fiscal<input id="invoiceIssuerZip" inputmode="numeric" maxlength="5" placeholder="5 dígitos"></label>
       </div>
       <h3>Receptor · Público en General</h3>
@@ -378,7 +378,7 @@
       <h3>Detalle de operaciones incluidas</h3>
       <div id="invoiceSummaryRows" style="overflow:auto;max-height:38vh"></div>
       <p class="muted">La vista previa no procesa ni bloquea ventas. Solo al confirmar se guardará el lote y las ventas quedarán marcadas como FACTURADAS.</p>
-      <div class="row" style="justify-content:flex-end;flex-wrap:wrap"><button class="ghost" onclick="closeInvoiceSummary()">Volver</button><button type="button" class="ghost" onclick="openInvoicePrintablePreview()">Vista previa imprimible</button><button id="invoiceConfirmBtn" onclick="confirmInvoiceBatch()">Guardar y marcar como facturadas</button></div>
+      <div class="row" style="justify-content:flex-end;flex-wrap:wrap"><button class="ghost" onclick="closeInvoiceSummary()">Volver</button><button type="button" class="ghost" onclick="openInvoicePrintablePreview()">Vista previa imprimible</button><button id="invoiceConfirmBtn" onclick="confirmInvoiceBatch()">Guardar lote y bloquear ventas</button></div>
       <div id="invoiceConfirmMsg" class="status"></div>
     </div>
   </div>
@@ -3452,15 +3452,15 @@ async function confirmInvoiceBatch(){
     const {data,error}=await supa.rpc('confirm_invoice_batch',{p_marketplace:marketplace,p_date_from:document.getElementById('invoiceFrom').value,p_date_to:document.getElementById('invoiceTo').value,p_sales:payload,p_invoice_reference:document.getElementById('invoiceReference').value.trim()||null,p_invoice_data:fiscalData});
     if(error)throw error;
     const result=Array.isArray(data)?data[0]:data;
-    msg.textContent=`Lote confirmado. ${result.sales_count} venta(s) marcadas como FACTURADAS. Folio de lote: ${result.batch_id}`;
+    msg.textContent=`Lote guardado. ${result.sales_count} venta(s) bloqueadas como PENDIENTES DE TIMBRADO. Folio de lote: ${result.batch_id}`;
     invoiceSelectedIds.clear();invoicePreparedSales=[];await loadInvoiceSales();
   }catch(e){console.error('CONFIRM INVOICE BATCH',e);msg.textContent='No se pudo confirmar el lote: '+(e.message||e)+'. No se marcaron ventas como facturadas.';}
   finally{invoiceBusy=false;btn.disabled=false;}
 }
 async function loadInvoiceBatchHistory(){
   const out=document.getElementById('invoiceBatchHistory');if(!out)return;
-  try{const {data,error}=await supa.from('invoice_batches').select('id,marketplace,date_from,date_to,invoice_reference,sales_count,total_amount,status,created_at').order('created_at',{ascending:false}).limit(15);if(error)throw error;
-    out.innerHTML=!data?.length?'<p class="muted">Todavía no hay lotes confirmados.</p>':'<table class="table"><thead><tr><th>Fecha de confirmación</th><th>Marketplace</th><th>Periodo</th><th>Ventas</th><th>Total</th><th>Folio factura</th><th>Estado</th></tr></thead><tbody>'+data.map(b=>'<tr><td>'+escapeMLHtml(formatReportDate(b.created_at))+'</td><td>'+escapeMLHtml(({amazon:'Amazon',mercadolibre:'Mercado Libre',tiktok:'TikTok Shop'})[b.marketplace])+'</td><td>'+b.date_from+' a '+b.date_to+'</td><td>'+b.sales_count+'</td><td>'+invoiceMoney(b.total_amount)+'</td><td>'+escapeMLHtml(b.invoice_reference||'—')+'</td><td>FACTURADO</td></tr>').join('')+'</tbody></table>';
+  try{const {data,error}=await supa.from('invoice_batches').select('id,marketplace,date_from,date_to,invoice_reference,sales_count,total_amount,status,cfdi_status,created_at').order('created_at',{ascending:false}).limit(15);if(error)throw error;
+    out.innerHTML=!data?.length?'<p class="muted">Todavía no hay lotes confirmados.</p>':'<table class="table"><thead><tr><th>Fecha de confirmación</th><th>Marketplace</th><th>Periodo</th><th>Ventas</th><th>Total</th><th>Folio factura</th><th>Estado</th></tr></thead><tbody>'+data.map(b=>'<tr><td>'+escapeMLHtml(formatReportDate(b.created_at))+'</td><td>'+escapeMLHtml(({amazon:'Amazon',mercadolibre:'Mercado Libre',tiktok:'TikTok Shop'})[b.marketplace])+'</td><td>'+b.date_from+' a '+b.date_to+'</td><td>'+b.sales_count+'</td><td>'+invoiceMoney(b.total_amount)+'</td><td>'+escapeMLHtml(b.invoice_reference||'—')+'</td><td>'+(b.cfdi_status==='TIMBRADO'?'TIMBRADO':'PENDIENTE DE TIMBRADO')+'</td></tr>').join('')+'</tbody></table>';
   }catch(e){out.innerHTML='<p class="muted">No se pudo consultar el historial: '+escapeMLHtml(e.message||e)+'</p>';}
 }
 document.addEventListener('DOMContentLoaded',()=>{const f=document.getElementById('invoiceFrom'),t=document.getElementById('invoiceTo');if(f&&!f.value)f.value=invoiceLocalDate();if(t&&!t.value)t.value=invoiceLocalDate();});
