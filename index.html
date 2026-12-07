@@ -3351,7 +3351,7 @@ let invoiceBusy=false;
 function invoiceLocalDate(d=new Date()){return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`}
 function invoiceMoney(v){return '$'+Number(v||0).toLocaleString('es-MX',{minimumFractionDigits:2,maximumFractionDigits:2})}
 function invoiceEndExclusive(day){const d=new Date(day+'T00:00:00');d.setDate(d.getDate()+1);return invoiceLocalDate(d)}
-async function invoiceFetchAll(query){let all=[];for(let offset=0;offset<50000;offset+=1000){const r=await query.range(offset,offset+999);if(r.error)throw r.error;all.push(...(r.data||[]));if(!r.data||r.data.length<1000)break;}return all}
+async function invoiceFetchAll(query){let all=[];for(let offset=0;offset<50000;offset+=1000){const r=await Promise.race([query.range(offset,offset+999),new Promise((_,reject)=>setTimeout(()=>reject(new Error('La consulta tardó más de 30 segundos. Verifica la conexión e inténtalo de nuevo.')),30000))]);if(r.error)throw r.error;all.push(...(r.data||[]));if(!r.data||r.data.length<1000)break;}return all}
 function invoiceDetailsSummary(items){return (items||[]).map(x=>`${x.sku||'Sin SKU'} · ${x.name||x.description||'Producto'} · ${Number(x.quantity||0)} pza(s)`).join('<br>')}
 async function loadInvoiceSales(){
   const loadBtn=document.getElementById('invoiceLoadBtn');
@@ -3361,10 +3361,14 @@ async function loadInvoiceSales(){
   const msg=document.getElementById('invoiceSalesMsg'),out=document.getElementById('invoiceSalesTable');
   if(!msg){window.invoiceSalesLoading=false;if(loadBtn)loadBtn.disabled=false;return;}
   if(invoiceBusy){msg.textContent='Espera a que termine la operación actual.';window.invoiceSalesLoading=false;if(loadBtn)loadBtn.disabled=false;return;}
-  if(activeBaseKey!=='bikebeat'){msg.textContent='Cambia a la base BIKEBEAT para consultar ventas de marketplaces.';out.innerHTML='';return;}
+  if(activeBaseKey!=='bikebeat'){msg.textContent='Cambia a la base BIKEBEAT para consultar ventas de marketplaces.';out.innerHTML='';window.invoiceSalesLoading=false;if(loadBtn)loadBtn.disabled=false;return;}
   const marketplace=document.getElementById('invoiceMarketplace').value;
-  const from=document.getElementById('invoiceFrom').value||invoiceLocalDate(),to=document.getElementById('invoiceTo').value||invoiceLocalDate();
-  if(to<from){msg.textContent='La fecha Hasta no puede ser anterior a Desde.';return;}
+  const fromEl=document.getElementById('invoiceFrom'),toEl=document.getElementById('invoiceTo');
+  const today=invoiceLocalDate();
+  if(!fromEl.value){const d=new Date();d.setDate(1);fromEl.value=invoiceLocalDate(d);}
+  if(!toEl.value)toEl.value=today;
+  const from=fromEl.value,to=toEl.value;
+  if(to<from){msg.textContent='La fecha Hasta no puede ser anterior a Desde.';window.invoiceSalesLoading=false;if(loadBtn)loadBtn.disabled=false;return;}
   msg.textContent='Consultando ventas y verificando cuáles ya fueron facturadas…';out.innerHTML='';
   invoiceSalesCache=[];invoiceSelectedIds.clear();
   try{
