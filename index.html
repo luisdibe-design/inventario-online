@@ -3584,7 +3584,7 @@ async function loadInvoiceSatProductCatalog(){
   const results=document.getElementById('invoiceIndividualProductResults');
   if(results){results.style.display='block';results.textContent='Cargando catálogo SAT…';}
   invoiceSatProductCatalogPromise=(async()=>{
-    const url='https://raw.githubusercontent.com/bambucode/catalogos_sat_JSON/master/c_ClaveProdServ.json';
+    const url='https://raw.githubusercontent.com/bambucode/catalogos_sat_JSON/cfdi-4.0/c_ClaveProdServ.json';
     const response=await fetch(url,{cache:'force-cache'});
     if(!response.ok)throw new Error('No se pudo descargar el catálogo SAT ('+response.status+').');
     const data=await response.json();
