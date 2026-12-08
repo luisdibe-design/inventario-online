@@ -3671,7 +3671,7 @@ function setInvoiceType(type){
   document.getElementById('invoicePrepareBtn')?.classList.toggle('hidden',service);
   const market=document.getElementById('invoiceMarketplace');
   if(service){if(market&&market.value!=='servicios')window.invoicePreviousMarketplace=market.value;if(market)market.value='servicios';invoiceSalesCache=[];invoiceSelectedIds.clear();renderInvoiceSales();}
-  else if(market&&market.value==='servicios'){market.value=window.invoicePreviousMarketplace||'amazon';toggleCounterSalesPanel();}
+  else if(market&&market.value==='servicios'){market.value=window.invoicePreviousMarketplace||'amazon';toggleCounterSalesPanel();loadInvoiceSales();}
   const help=document.getElementById('invoiceTypeHelp');
   if(help)help.textContent=global?'Factura global: ventas al público en general del periodo seleccionado.':individual?'Factura individual: una o varias ventas seleccionadas para un receptor con datos fiscales.':'Servicios de facturación: una sola partida de servicio a público en general, sin seleccionar ventas ni afectar inventario.';
   const desc=document.getElementById('invoiceConceptDescription'),key=document.getElementById('invoiceConceptProductKey');
