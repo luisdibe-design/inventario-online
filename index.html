@@ -362,7 +362,7 @@
       <select id="invoiceMarketplace" onchange="toggleCounterSalesPanel();loadInvoiceSales()">
         <option value="amazon">Amazon (Easy Ship, Flex y Full)</option>
         <option value="mercadolibre">Mercado Libre (Full y Drop Off)</option>
-        <option value="tiktok">TikTok Shop</option><option value="mostrador">Ventas mostrador</option>
+        <option value="tiktok">TikTok Shop</option><option value="mostrador">Ventas mostrador</option><option value="servicios">Servicios de facturación</option>
       </select>
     </label>
     <label style="flex:1;min-width:150px">Desde<input id="invoiceFrom" type="date"></label>
@@ -388,8 +388,10 @@
     <div class="row" style="margin-top:8px">
       <button type="button" id="invoiceTypeGlobalBtn" onclick="setInvoiceType('global')">Factura global</button>
       <button type="button" id="invoiceTypeIndividualBtn" class="ghost" onclick="setInvoiceType('individual')">Factura individual</button>
+      <button type="button" id="invoiceTypeServiceBtn" class="ghost" onclick="setInvoiceType('service')">Servicios de facturación</button>
     </div>
     <p id="invoiceTypeHelp" class="muted" style="margin:8px 0 0">Factura global: ventas al público en general del periodo seleccionado.</p>
+    <button type="button" id="invoicePrepareServiceBtn" class="ghost hidden" style="margin-top:10px" onclick="prepareInvoiceService()">Capturar importe y preparar factura de servicios</button>
   </div>
   <div class="row" style="justify-content:space-between;align-items:center">
     <label style="display:flex;align-items:center;gap:8px"><input id="invoiceSelectAll" type="checkbox" onchange="toggleAllInvoiceSales(this.checked)" style="width:auto"> Seleccionar todas las ventas visibles</label>
@@ -414,6 +416,13 @@
       <div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">Detalles Factura</h2><button class="ghost" onclick="closeInvoiceSummary()">Cerrar</button></div>
       <p id="invoiceSummaryMeta" class="muted"></p>
       <div id="invoiceSummaryMetrics" class="grid" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px"></div>
+      <div id="invoiceServiceFields" class="hidden">
+      <h3>Importe del servicio</h3>
+      <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px">
+        <label>Importe antes de IVA (MXN)<input id="invoiceServiceBaseAmount" type="number" min="0.01" step="0.01" placeholder="Ej. 33.36"></label>
+      </div>
+      <p class="muted">Se calculará el IVA del 16% automáticamente. Esta factura no incluye ventas ni afecta inventario.</p>
+    </div>
       <div id="invoiceGlobalFields">
       <h3>Fecha y datos de la factura global</h3>
       <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px">
