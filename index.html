@@ -3869,7 +3869,7 @@ function validateInvoiceFiscalData(){
     if(!/^\d{5}$/.test(d.receiver_zip))return 'El código postal fiscal del receptor debe tener cinco dígitos.';
   }else{
     if(!/^\d{5}$/.test(d.receiver_zip))return 'Captura el código postal fiscal del establecimiento emisor para el receptor genérico.';
-    if(!d.periodicity||!d.months||!d.year)return 'Completa periodicidad, mes y año de la factura global.';
+    if(d.invoice_type==='global'&&(!d.periodicity||!d.months||!d.year))return 'Completa periodicidad, mes y año de la factura global.';
   }
   if(d.invoice_type==='service'&&(!Number.isFinite(d.service_base_amount)||d.service_base_amount<=0))return 'Captura un importe antes de IVA mayor que cero para el servicio.';
   if(d.invoice_type==='service'&&(d.concept_description!=='Servicios de facturación'||d.concept_product_service_key!=='84111506'))return 'La factura de servicios debe conservar el concepto y clave SAT predefinidos.';
