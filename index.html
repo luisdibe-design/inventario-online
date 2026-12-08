@@ -3542,8 +3542,10 @@ function prepareInvoiceBatch(){
   document.getElementById('invoiceSummaryRows').innerHTML='<table class="table"><thead><tr><th>Pedido</th><th>Fecha venta</th><th>Modalidad</th><th>Productos</th><th>Total</th></tr></thead><tbody>'+invoicePreparedSales.map(s=>'<tr><td>'+escapeMLHtml(s.sale_id)+'</td><td>'+escapeMLHtml(formatReportDate(s.sale_date))+'</td><td>'+escapeMLHtml(s.logistics)+'</td><td>'+s.items.length+'</td><td>'+invoiceMoney(s.amount)+'</td></tr>').join('')+'</tbody></table>';
   const now=new Date();const local=new Date(now.getTime()-now.getTimezoneOffset()*60000).toISOString().slice(0,19);
   document.getElementById('invoiceIssuedAt').value=local;
-  document.getElementById('invoiceYear').value=now.getFullYear();
-  document.getElementById('invoiceMonths').value=String(now.getMonth()+1).padStart(2,'0');
+  document.getElementById('invoicePeriodicity').value='04';
+  const previousMonth=new Date(now.getFullYear(),now.getMonth()-1,1);
+  document.getElementById('invoiceYear').value=previousMonth.getFullYear();
+  document.getElementById('invoiceMonths').value=String(previousMonth.getMonth()+1).padStart(2,'0');
   document.getElementById('invoiceReceiverZip').value=document.getElementById('invoiceIssuerZip').value||'';
   document.getElementById('invoiceConfirmMsg').textContent='';
   document.getElementById('invoiceSummaryModal').classList.remove('hidden');
