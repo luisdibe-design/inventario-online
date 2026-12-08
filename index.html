@@ -3543,6 +3543,7 @@ function prepareInvoiceBatch(){
   const now=new Date();const local=new Date(now.getTime()-now.getTimezoneOffset()*60000).toISOString().slice(0,19);
   document.getElementById('invoiceIssuedAt').value=local;
   document.getElementById('invoicePeriodicity').value='04';
+  document.getElementById('invoicePaymentForm').value='31';
   const previousMonth=new Date(now.getFullYear(),now.getMonth()-1,1);
   document.getElementById('invoiceYear').value=previousMonth.getFullYear();
   document.getElementById('invoiceMonths').value=String(previousMonth.getMonth()+1).padStart(2,'0');
