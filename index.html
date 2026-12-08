@@ -386,6 +386,7 @@
   </div>
   <h3 style="margin-top:22px">Lotes confirmados recientemente</h3>
   <div id="invoiceBatchHistory" style="overflow:auto"></div>
+  <div id="invoiceSandboxValidationMsg" class="status" role="status" style="margin-top:10px"></div>
   <div id="invoiceSummaryModal" class="hidden" style="position:fixed;inset:0;z-index:10020;background:rgba(0,0,0,.72);display:flex;align-items:center;justify-content:center;padding:14px">
     <div class="card" style="width:min(900px,100%);max-height:90vh;overflow:auto;background:var(--panel);box-shadow:var(--shadow)">
       <div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">Detalles Factura</h2><button class="ghost" onclick="closeInvoiceSummary()">Cerrar</button></div>
@@ -3613,10 +3614,33 @@ async function confirmInvoiceBatch(){
   }catch(e){console.error('CONFIRM INVOICE BATCH',e);msg.textContent='No se pudo confirmar el lote: '+(e.message||e)+'. No se marcaron ventas como facturadas.';}
   finally{invoiceBusy=false;btn.disabled=false;}
 }
+async function validateInvoiceBatchWithSandbox(batchId,button){
+  const msg=document.getElementById('invoiceSandboxValidationMsg');
+  if(!batchId||button?.disabled)return;
+  if(!confirm('Se enviarán los datos de este lote a Factura Digital SANDBOX para generar y validar el XML SIN TIMBRAR. No se emitirá un CFDI fiscal ni se consumirá un timbre. ¿Continuar?'))return;
+  const oldText=button?.textContent;
+  if(button){button.disabled=true;button.textContent='Validando…';}
+  if(msg)msg.textContent='Enviando JSON a Factura Digital Sandbox. Esta prueba no timbra ni modifica las ventas…';
+  try{
+    const {data,error}=await supa.functions.invoke('facturadigital-validate',{body:{batch_id:batchId}});
+    if(error)throw error;
+    if(data?.ok){
+      if(msg)msg.textContent='VALIDACIÓN SANDBOX CORRECTA · '+(data.batch?.sales_count||0)+' ventas · '+invoiceMoney(data.batch?.total_amount||0)+' MXN. Factura Digital generó el XML sellado sin timbrar. Serie de prueba TEST, folio fijo 1. No se modificó el lote ni se consumió crédito. XML recibido: '+Math.round((data.xml_base64||'').length*0.75)+' bytes aproximados.';
+    }else{
+      const details=Array.isArray(data?.errors)?data.errors.map(x=>[x.field,x.message||x.value].filter(Boolean).join(': ')).join(' | '):'';
+      if(msg)msg.textContent='FACTURA DIGITAL REPORTÓ OBSERVACIONES · Código '+(data?.provider_code??'—')+' · '+(data?.message||data?.error||'Error sin detalle')+(details?' · '+details:'');
+    }
+  }catch(e){
+    console.error('FACTURADIGITAL SANDBOX VALIDATION',e);
+    if(msg)msg.textContent='No se pudo completar la validación: '+(e?.message||e)+'. El lote permanece sin cambios.';
+  }finally{
+    if(button){button.disabled=false;button.textContent=oldText||'Validar en Sandbox';}
+  }
+}
 async function loadInvoiceBatchHistory(){
   const out=document.getElementById('invoiceBatchHistory');if(!out)return;
   try{const {data,error}=await supa.from('invoice_batches').select('id,marketplace,date_from,date_to,invoice_reference,sales_count,total_amount,status,cfdi_status,created_at').order('created_at',{ascending:false}).limit(15);if(error)throw error;
-    out.innerHTML=!data?.length?'<p class="muted">Todavía no hay lotes confirmados.</p>':'<table class="table"><thead><tr><th>Fecha de confirmación</th><th>Marketplace</th><th>Periodo</th><th>Ventas</th><th>Total</th><th>Folio factura</th><th>Estado</th></tr></thead><tbody>'+data.map(b=>'<tr><td>'+escapeMLHtml(formatReportDate(b.created_at))+'</td><td>'+escapeMLHtml(({amazon:'Amazon',mercadolibre:'Mercado Libre',tiktok:'TikTok Shop'})[b.marketplace])+'</td><td>'+b.date_from+' a '+b.date_to+'</td><td>'+b.sales_count+'</td><td>'+invoiceMoney(b.total_amount)+'</td><td>'+escapeMLHtml(b.invoice_reference||'—')+'</td><td>'+(b.cfdi_status==='TIMBRADO'?'TIMBRADO':'PENDIENTE DE TIMBRADO')+'</td></tr>').join('')+'</tbody></table>';
+    out.innerHTML=!data?.length?'<p class="muted">Todavía no hay lotes confirmados.</p>':'<table class="table"><thead><tr><th>Fecha de confirmación</th><th>Marketplace</th><th>Periodo</th><th>Ventas</th><th>Total</th><th>Folio factura</th><th>Estado</th><th>Prueba</th></tr></thead><tbody>'+data.map(b=>'<tr><td>'+escapeMLHtml(formatReportDate(b.created_at))+'</td><td>'+escapeMLHtml(({amazon:'Amazon',mercadolibre:'Mercado Libre',tiktok:'TikTok Shop'})[b.marketplace])+'</td><td>'+b.date_from+' a '+b.date_to+'</td><td>'+b.sales_count+'</td><td>'+invoiceMoney(b.total_amount)+'</td><td>'+escapeMLHtml(b.invoice_reference||'—')+'</td><td>'+(b.cfdi_status==='TIMBRADO'?'TIMBRADO':'PENDIENTE DE TIMBRADO')+'</td><td>'+(b.cfdi_status==='TIMBRADO'?'—':'<button type="button" class="ghost" onclick="validateInvoiceBatchWithSandbox(\''+b.id+'\',this)">Validar en Sandbox</button>')+'</td></tr>').join('')+'</tbody></table>';
   }catch(e){out.innerHTML='<p class="muted">No se pudo consultar el historial: '+escapeMLHtml(e.message||e)+'</p>';}
 }
 document.addEventListener('DOMContentLoaded',()=>{const f=document.getElementById('invoiceFrom'),t=document.getElementById('invoiceTo');if(f&&!f.value)f.value=invoiceLocalDate();if(t&&!t.value)t.value=invoiceLocalDate();});
