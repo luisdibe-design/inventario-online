@@ -3602,13 +3602,13 @@ async function loadInvoiceSatProductCatalog(){
       code:readField(row,['id','c_ClaveProdServ','ClaveProdServ','clave','codigo','code']),
       description:readField(row,['descripcion','Descripción','Descripcion','nombre','Name','description']),
       synonyms:readField(row,['palabrasSimilares','palabras_similares','sinonimos','sinónimos','synonyms'])
-    })).filter(x=>/^\\d{8}$/.test(x.code)&&x.description);
+    })).filter(x=>/^\d{8}$/.test(x.code)&&x.description);
     if(!invoiceSatProductCatalog.length)throw new Error('El catálogo se descargó, pero no se pudieron leer sus claves y descripciones.');
     return invoiceSatProductCatalog;
   })();
   try{return await invoiceSatProductCatalogPromise;}catch(e){invoiceSatProductCatalogPromise=null;throw e;}
 }
-function normalizeInvoiceSatSearch(value){return String(value||'').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();}
+function normalizeInvoiceSatSearch(value){return String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();}
 async function searchInvoiceSatProducts(value){
   const box=document.getElementById('invoiceIndividualProductResults');
   if(!box)return;
@@ -3617,7 +3617,7 @@ async function searchInvoiceSatProducts(value){
   box.style.display='block';box.textContent='Buscando en catálogo SAT…';
   try{
     const rows=await loadInvoiceSatProductCatalog();
-    const terms=query.split(/\\s+/).filter(Boolean);
+    const terms=query.split(/\s+/).filter(Boolean);
     const matches=rows.map(row=>{
       const description=normalizeInvoiceSatSearch(row.description);
       const synonyms=normalizeInvoiceSatSearch(row.synonyms);
