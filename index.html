@@ -362,12 +362,24 @@
       <select id="invoiceMarketplace" onchange="loadInvoiceSales()">
         <option value="amazon">Amazon (Easy Ship, Flex y Full)</option>
         <option value="mercadolibre">Mercado Libre (Full y Drop Off)</option>
-        <option value="tiktok">TikTok Shop</option>
+        <option value="tiktok">TikTok Shop</option><option value="mostrador">Ventas mostrador</option>
       </select>
     </label>
     <label style="flex:1;min-width:150px">Desde<input id="invoiceFrom" type="date"></label>
     <label style="flex:1;min-width:150px">Hasta<input id="invoiceTo" type="date"></label>
     <button type="button" id="invoiceLoadBtn" onclick="loadInvoiceSales()">Consultar ventas</button>
+  </div>
+  <div id="counterSalesPanel" class="card" style="margin:12px 0">
+    <div class="row" style="justify-content:space-between;align-items:center"><h3 style="margin:0">Ventas de mostrador</h3><button type="button" onclick="openCounterSaleModal()">＋ Registrar venta</button></div>
+    <p class="muted">Registra ventas directas. Al confirmarlas se descuenta el inventario y se generan sus movimientos de salida.</p>
+    <div class="row" style="align-items:end;flex-wrap:wrap">
+      <label style="min-width:220px;flex:1">Buscar producto por SKU, nombre o código<input id="counterProductSearch" placeholder="Escribe SKU, nombre o código…" oninput="searchCounterProducts()"></label>
+      <button type="button" class="ghost" onclick="loadCounterSales()">Actualizar ventas</button>
+    </div>
+    <div id="counterProductResults" style="margin-top:8px"></div>
+    <div id="counterCart" style="margin-top:8px"></div>
+    <div id="counterSalesHistory" style="overflow:auto;margin-top:12px"></div>
+    <div id="counterSaleMsg" class="status" role="status"></div>
   </div>
   <div id="invoiceSalesMsg" class="status" role="status"></div>
   <div id="invoiceSalesMetrics" class="grid" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:10px 0"></div>
@@ -3460,6 +3472,66 @@ function selectAmazonAlertProduct(id){amazonAlertSelectedProduct=amazonAlertProd
 async function saveAmazonAlertMappingAndRetry(){const btn=document.getElementById('amazonAlertSaveRetryBtn'),msg=document.getElementById('amazonAlertMappingStatus'),ctx=amazonAlertMappingContext,p=amazonAlertSelectedProduct;if(!ctx||!p){msg.textContent='Selecciona un producto BIKEBEAT antes de continuar.';return;}if(!confirm(`Confirmas que el SKU Amazon ${ctx.sku} corresponde a ${p.sku} · ${p.name}? Después se volverá a consultar el pedido ${ctx.orderId} y, si es Easy Ship y hay existencia suficiente, se intentará registrar la salida.`))return;btn.disabled=true;msg.textContent='Validando asociación…';try{const {data:existing,error:findError}=await supa.from('amazon_sku_mappings').select('id,product_id,fulfillment_program,active').eq('marketplace_id','A1AM78C64UM0Y8').ilike('seller_sku',ctx.sku).eq('inventory_base','BIKEBEAT').in('fulfillment_program',['easy_ship','any']);if(findError)throw findError;const conflictingAny=(existing||[]).find(x=>x.active&&x.fulfillment_program==='any'&&x.product_id!==p.id);if(conflictingAny)throw new Error('Existe una asociación General activa para otro producto. Primero desactívala o corrígela en Asociaciones Amazon para evitar una coincidencia ambigua.');const exact=(existing||[]).find(x=>x.fulfillment_program==='easy_ship');const payload={marketplace_id:'A1AM78C64UM0Y8',seller_sku:ctx.sku,asin:ctx.asin||null,product_id:p.id,inventory_base:'BIKEBEAT',mapping_source:'manual',notes:'Confirmado desde Alertas de pedidos Amazon',fulfillment_program:'easy_ship',active:true,updated_at:new Date().toISOString()};let save;if(exact)save=await supa.from('amazon_sku_mappings').update(payload).eq('id',exact.id);else save=await supa.from('amazon_sku_mappings').insert(payload);if(save.error)throw save.error;msg.textContent='Asociación guardada. Reintentando con Amazon…';closeAmazonAlertMapping();await retryAmazonAlert(ctx.eventId,true);}catch(e){msg.textContent='No se pudo completar: '+(e?.message||String(e));}finally{btn.disabled=false;}}
 async function retryAmazonAlert(eventId,confirmedMapping=false){if(!['admin','almacen'].includes(profile?.role)||activeBaseKey!=='bikebeat')return;const ev=amazonAlertRowsCache.find(x=>x.id===eventId);if(!ev||!ev.order_id||!/^\d{3}-\d{7}-\d{7}$/.test(ev.order_id)){alert('Este identificador no puede procesarse con el flujo de pedidos Easy Ship.');return;}if(!confirmedMapping&&!confirm(`Se volverá a consultar el pedido ${ev.order_id} directamente con Amazon. Si está confirmado como Easy Ship y las existencias son suficientes, se registrará la salida. ¿Deseas continuar?`))return;if(amazonAlertBusy)return;amazonAlertBusy=true;const status=document.getElementById('amazonAlertStatus');status.textContent=`Reintentando pedido ${ev.order_id}…`;try{const {data,error}=await supa.functions.invoke('amazon-order-review-retry',{body:{order_id:ev.order_id}});if(error)throw error;const result=data?.inventory_result||{};if(!data?.ok)throw new Error(data?.error||result?.reason||'Amazon no confirmó el procesamiento.');if(['deducted','already_recorded'].includes(result.action)){status.textContent=`Pedido ${ev.order_id}: ${result.action==='deducted'?'descuento registrado correctamente':'la salida ya estaba registrada; no se duplicó'}.`;alert(status.textContent);}else if(result.action==='insufficient_stock'){status.textContent=`Pedido ${ev.order_id}: sigue pendiente por existencia insuficiente. No se descontó inventario.`;alert(status.textContent);}else{status.textContent=`Pedido ${ev.order_id}: sigue en revisión (${result.reason||result.action||'sin resultado'}). No se realizó descuento.`;alert(status.textContent);}await loadAmazonAlerts();}catch(e){console.error('AMAZON_ALERT_RETRY',e);status.textContent='No se pudo reintentar: '+(e?.message||String(e));alert(status.textContent);}finally{amazonAlertBusy=false;}}
 
+
+let counterCart=[];
+let counterProductSearchTimer=null;
+function openCounterSaleModal(){
+  counterCart=[];
+  const msg=document.getElementById('counterSaleMsg');if(msg)msg.textContent='';
+  const search=document.getElementById('counterProductSearch');if(search)search.value='';
+  renderCounterCart();
+  searchCounterProducts();
+}
+async function searchCounterProducts(){
+  const input=document.getElementById('counterProductSearch'),out=document.getElementById('counterProductResults');
+  if(!input||!out)return;
+  const term=input.value.trim();
+  if(term.length<2){out.innerHTML='<p class="muted">Escribe al menos 2 caracteres para buscar productos.</p>';return;}
+  out.innerHTML='<p class="muted">Buscando…</p>';
+  try{
+    const safe=term.replace(/[,%()]/g,' ').trim();
+    const {data,error}=await supa.from('products').select('id,sku,barcode,name,stock,sale_price,active').eq('active',true).or('sku.ilike.%'+safe+'%,name.ilike.%'+safe+'%,barcode.ilike.%'+safe+'%').order('name').limit(30);
+    if(error)throw error;
+    out.innerHTML=!data?.length?'<p class="muted">No se encontraron productos.</p>':'<table class="table"><thead><tr><th>Producto</th><th>SKU</th><th>Existencia</th><th>Precio</th><th></th></tr></thead><tbody>'+data.map(p=>'<tr><td>'+escapeMLHtml(p.name)+'</td><td>'+escapeMLHtml(p.sku||'—')+'</td><td>'+Number(p.stock||0)+'</td><td>'+invoiceMoney(p.sale_price||0)+'</td><td><button type="button" class="ghost" onclick="addCounterProduct(\''+p.id+'\')">Agregar</button></td></tr>').join('')+'</tbody></table>';
+    window.counterProductMatches=data||[];
+  }catch(e){out.textContent='Error al buscar productos: '+(e.message||e);}
+}
+function addCounterProduct(id){
+  const p=(window.counterProductMatches||[]).find(x=>x.id===id);if(!p)return;
+  const old=counterCart.find(x=>x.product_id===id);
+  if(old)old.quantity+=1;else counterCart.push({product_id:p.id,sku:p.sku,name:p.name,stock:Number(p.stock||0),unit_price:Number(p.sale_price||0),quantity:1});
+  renderCounterCart();
+}
+function renderCounterCart(){
+  const out=document.getElementById('counterCart');if(!out)return;
+  if(!counterCart.length){out.innerHTML='<p class="muted">Aún no agregas productos a la venta.</p>';return;}
+  const total=counterCart.reduce((n,x)=>n+x.quantity*x.unit_price,0);
+  out.innerHTML='<h4>Detalle de la venta</h4><table class="table"><thead><tr><th>Producto</th><th>Existencia</th><th>Cantidad</th><th>Precio unitario</th><th>Importe</th><th></th></tr></thead><tbody>'+counterCart.map((x,i)=>'<tr><td>'+escapeMLHtml(x.name)+'<br><small>'+escapeMLHtml(x.sku||'')+'</small></td><td>'+x.stock+'</td><td><input style="width:80px" type="number" min="0.001" step="0.001" value="'+x.quantity+'" onchange="updateCounterCart('+i+',\'quantity\',this.value)"></td><td><input style="width:110px" type="number" min="0" step="0.01" value="'+x.unit_price+'" onchange="updateCounterCart('+i+',\'unit_price\',this.value)"></td><td>'+invoiceMoney(x.quantity*x.unit_price)+'</td><td><button type="button" class="danger" onclick="removeCounterCart('+i+')">Quitar</button></td></tr>').join('')+'</tbody></table><div class="row" style="align-items:end;flex-wrap:wrap"><label>Cliente (opcional)<input id="counterCustomerName" placeholder="Nombre del cliente"></label><label>Descuento<input id="counterDiscount" type="number" min="0" step="0.01" value="0"></label><label>Notas<input id="counterNotes" placeholder="Referencia o comentario"></label><strong>Total: '+invoiceMoney(total)+'</strong><button type="button" onclick="saveCounterSale()">Confirmar venta y descontar inventario</button></div>';
+}
+function updateCounterCart(i,key,value){if(!counterCart[i])return;const n=Number(value);if(!Number.isFinite(n)||n<(key==='quantity'?0.001:0))return;counterCart[i][key]=n;renderCounterCart();}
+function removeCounterCart(i){counterCart.splice(i,1);renderCounterCart();}
+async function saveCounterSale(){
+  const msg=document.getElementById('counterSaleMsg');if(!counterCart.length){msg.textContent='Agrega al menos un producto.';return;}
+  const btn=document.querySelector('#counterCart button[onclick="saveCounterSale()"]');if(btn){btn.disabled=true;btn.textContent='Guardando…';}
+  try{
+    const items=counterCart.map(x=>({product_id:x.product_id,quantity:x.quantity,unit_price:x.unit_price}));
+    const {data,error}=await supa.rpc('create_counter_sale',{p_items:items,p_customer_name:document.getElementById('counterCustomerName')?.value||null,p_notes:document.getElementById('counterNotes')?.value||null,p_discount:Number(document.getElementById('counterDiscount')?.value||0),p_sale_date:new Date().toISOString()});
+    if(error)throw error;
+    if(!data?.ok)throw new Error('La base de datos no confirmó la venta.');
+    msg.textContent='Venta confirmada · Folio MOSTRADOR-'+data.folio+' · '+data.items_count+' renglón(es) · Total '+invoiceMoney(data.total_amount)+'. Inventario descontado y movimientos registrados.';
+    counterCart=[];renderCounterCart();await loadCounterSales();
+  }catch(e){msg.textContent='No se pudo registrar la venta: '+(e.message||e);}
+  finally{if(btn){btn.disabled=false;btn.textContent='Confirmar venta y descontar inventario';}}
+}
+async function loadCounterSales(){
+  const out=document.getElementById('counterSalesHistory');if(!out)return;
+  try{
+    const {data,error}=await supa.from('counter_sales').select('id,folio,sale_date,customer_name,total_amount,invoice_status,status').order('sale_date',{ascending:false}).limit(100);
+    if(error)throw error;
+    out.innerHTML='<h4>Ventas de mostrador recientes</h4>'+(!data?.length?'<p class="muted">Todavía no hay ventas registradas.</p>':'<table class="table"><thead><tr><th>Fecha</th><th>Folio</th><th>Cliente</th><th>Total</th><th>Estado factura</th></tr></thead><tbody>'+data.map(x=>'<tr><td>'+escapeMLHtml(formatReportDate(x.sale_date))+'</td><td>MOSTRADOR-'+x.folio+'</td><td>'+escapeMLHtml(x.customer_name||'Público en general')+'</td><td>'+invoiceMoney(x.total_amount)+'</td><td>'+escapeMLHtml(x.invoice_status)+'</td></tr>').join('')+'</tbody></table>');
+  }catch(e){out.textContent='No se pudo consultar el historial de mostrador: '+(e.message||e);}
+}
+
 let invoiceSalesCache=[];
 let invoiceSelectedIds=new Set();
 let invoicePreparedSales=[];
@@ -3522,13 +3594,19 @@ async function loadInvoiceSalesInternal(){
       for(let i=0;i<productIds.length;i+=200){const r=await supa.from('products').select('id,sku,name,description').in('id',productIds.slice(i,i+200));if(r.error)throw r.error;products.push(...(r.data||[]));}
       const pm=new Map(products.map(p=>[p.id,p])), im=new Map();for(const it of items){const a=im.get(it.amazon_order_id)||[];const p=pm.get(it.product_id)||{};a.push({sku:p.sku||it.seller_sku,name:p.name||p.description||it.product_description,quantity:Number(it.quantity_ordered||0),unit_price:Number(it.unit_price||0),line_total:Number(it.total_amount||0),asin:it.asin||''});im.set(it.amazon_order_id,a);}
       for(const o of eligible)sales.push({sale_id:o.amazon_order_id,sale_date:o.purchase_date,source_status:o.order_status,logistics:o.fulfillment_program||o.shipping_type||'Sin clasificar',amount:Number(o.grand_total),currency:o.currency_code||'MXN',items:im.get(o.amazon_order_id)||[],detail:{channel:o.channel_name||'',fulfillment_program:o.fulfillment_program||''}});
-    }else{
+    }else if(marketplace==='tiktok'){
       const orders=await invoiceFetchAll(supa.from('tiktok_shop_orders').select('tiktok_order_id,order_status,create_time,shipping_type,raw_order').gte('create_time',from+'T00:00:00').lt('create_time',end+'T00:00:00').order('create_time',{ascending:false}));
       const eligible=orders.filter(o=>!['UNPAID','CANCELLED','CANCELED','INCOMPLETE'].includes(String(o.order_status||'').toUpperCase()));
       const ids=eligible.map(o=>o.tiktok_order_id);let items=[];
       for(let i=0;i<ids.length;i+=100){const r=await supa.from('tiktok_shop_order_items').select('tiktok_order_id,seller_sku,product_name,quantity,raw_line_item').in('tiktok_order_id',ids.slice(i,i+100)).limit(10000);if(r.error)throw r.error;items.push(...(r.data||[]));}
       const im=new Map();for(const it of items){const raw=it.raw_line_item||{},a=im.get(it.tiktok_order_id)||[];const qty=Number(it.quantity||1),price=Number(raw.sale_price||0);a.push({sku:it.seller_sku||'',name:it.product_name||raw.product_name||raw.sku_name||'',quantity:qty,unit_price:price,line_total:price*qty});im.set(it.tiktok_order_id,a);}
       for(const o of eligible){const its=im.get(o.tiktok_order_id)||[];const amount=its.reduce((n,x)=>n+x.line_total,0);if(amount>0)sales.push({sale_id:o.tiktok_order_id,sale_date:o.create_time,source_status:o.order_status,logistics:o.shipping_type||'Sin clasificar',amount,currency:'MXN',items:its,detail:{buyer:o.buyer_nickname||''}});}
+    }else if(marketplace==='mostrador'){
+      const {data:counterRows,error:counterError}=await supa.from('counter_sales').select('id,folio,sale_date,total_amount,status,invoice_status,customer_name,notes,counter_sale_items(id,sku,product_name,quantity,unit_price,line_total)').eq('status','CONFIRMADA').eq('invoice_status','PENDIENTE').gte('sale_date',from+'T00:00:00').lt('sale_date',end+'T00:00:00').order('sale_date',{ascending:false});
+      if(counterError)throw counterError;
+      for(const row of (counterRows||[])){
+        sales.push({sale_id:String(row.id),sale_date:row.sale_date,source_status:row.invoice_status,logistics:'Mostrador',amount:Number(row.total_amount||0),currency:'MXN',items:(row.counter_sale_items||[]).map(it=>({sku:it.sku,name:it.product_name,quantity:Number(it.quantity||0),unit_price:Number(it.unit_price||0),line_total:Number(it.line_total||0)})),detail:{folio:row.folio,customer_name:row.customer_name||'',notes:row.notes||''}});
+      }
     }
     invoiceSalesCache=sales.filter(x=>!billedIds.has(x.sale_id)&&x.currency==='MXN');
     renderInvoiceSales();
