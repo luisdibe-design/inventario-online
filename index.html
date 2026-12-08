@@ -354,6 +354,7 @@
 <section id="invoicing" class="card hidden app-screen">
   <div class="screen-nav"><button type="button" class="ghost" onclick="tab('dashboard')">← Dashboard</button></div>
   <h2>Facturación de ventas <span class="base-screen-label" data-base-label></span></h2>
+  <div class="row" style="justify-content:flex-end;margin:8px 0"><button type="button" class="ghost" onclick="tab('invoiceArchive')">📄 Consultar facturas emitidas</button></div>
   <p class="muted">Selecciona un marketplace y un periodo. Solo se muestran ventas disponibles para facturar; las ventas confirmadas en un lote quedan como PENDIENTES DE TIMBRADO y no vuelven a aparecer.</p>
   <div class="row" style="align-items:end">
     <label style="flex:1;min-width:190px">Cliente / Marketplace
@@ -436,6 +437,19 @@
       <div id="invoiceConfirmMsg" class="status"></div>
     </div>
   </div>
+</section>
+<section id="invoiceArchive" class="card hidden app-screen">
+  <div class="screen-nav"><button type="button" class="ghost" onclick="tab('invoicing')">← Facturación de ventas</button></div>
+  <h2>Facturas emitidas <span class="base-screen-label" data-base-label></span></h2>
+  <p class="muted">Historial de lotes confirmados y CFDI timbrados en Producción. Los archivos se descargan desde las ligas oficiales de Factura Digital. Las validaciones y timbres Sandbox no aparecen como facturas fiscales.</p>
+  <div class="row" style="align-items:end">
+    <label>Marketplace<select id="invoiceArchiveMarketplace" onchange="loadInvoiceArchive()"><option value="">Todos</option><option value="amazon">Amazon</option><option value="mercadolibre">Mercado Libre</option><option value="tiktok">TikTok Shop</option></select></label>
+    <label>Estado<select id="invoiceArchiveStatus" onchange="loadInvoiceArchive()"><option value="">Todos</option><option value="TIMBRADO">Facturado / Timbrado</option><option value="PENDIENTE_TIMBRADO">Pendiente de timbrar</option></select></label>
+    <button type="button" id="invoiceArchiveRefresh" onclick="loadInvoiceArchive()">Actualizar historial</button>
+  </div>
+  <div id="invoiceArchiveStatusMsg" class="status" role="status"></div>
+  <div id="invoiceArchiveMetrics" class="grid" style="grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:9px;margin-top:10px"></div>
+  <div id="invoiceArchiveRows" style="overflow:auto;margin-top:10px"></div>
 </section>
 <section id="returns" class="card hidden app-screen"><div class="screen-nav"><button type="button" class="ghost" onclick="tab('dashboard')">← Dashboard</button></div>
 <h2>Devolucion <span class="base-screen-label" data-base-label></span></h2>
@@ -646,7 +660,7 @@ async function applyInterbaseTransfer(transfer,qty,movementDate,orderRef){
 
 function localDate(){const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`}
 function dateFolioPrefix(dateStr){const parts=String(dateStr||localDate()).split('-');if(parts.length===3)return `${parts[2]}${parts[1]}${parts[0].slice(-2)}`;const d=new Date(dateStr||Date.now());return `${String(d.getDate()).padStart(2,'0')}${String(d.getMonth()+1).padStart(2,'0')}${String(d.getFullYear()).slice(-2)}`}
-function canTab(id){const r=profile?.role||'consulta';if(id==='dashboard')return true;if(id==='mlListings'||id==='kits'||id==='fullInbound'||id==='amazonMappings')return r==='admin';if(id==='users')return r==='admin';if(id==='suppliers')return r==='admin'||r==='almacen';if(id==='move')return r==='admin'||r==='almacen'||r==='ventas';if(id==='returns')return r==='admin'||r==='almacen';if(id==='products')return true;if(id==='reports'||id==='invoicing')return true;if(id==='cancellations')return r==='admin'||r==='consulta'||r==='ventas'||r==='almacen';return false}
+function canTab(id){const r=profile?.role||'consulta';if(id==='dashboard')return true;if(id==='mlListings'||id==='kits'||id==='fullInbound'||id==='amazonMappings')return r==='admin';if(id==='users')return r==='admin';if(id==='suppliers')return r==='admin'||r==='almacen';if(id==='move')return r==='admin'||r==='almacen'||r==='ventas';if(id==='returns')return r==='admin'||r==='almacen';if(id==='products')return true;if(id==='reports'||id==='invoicing'||id==='invoiceArchive')return true;if(id==='cancellations')return r==='admin'||r==='consulta'||r==='ventas'||r==='almacen';return false}
 function isAdminSession(){return profile?.role==='admin'}
 function moneyMX(v){return '$'+Number(v||0).toLocaleString('es-MX',{minimumFractionDigits:2,maximumFractionDigits:2})}
 async function calculateInventorySaleValue(){
@@ -985,7 +999,7 @@ document.addEventListener('DOMContentLoaded',()=>{
 
 function openInvoicingScreen(){
   try{
-    const screens=['dashboard','products','move','suppliers','reports','invoicing','returns','users','mlListings','kits','fullInbound','amazonMappings','cancellations'];
+    const screens=['dashboard','products','move','suppliers','reports','invoicing','invoiceArchive','returns','users','mlListings','kits','fullInbound','amazonMappings','cancellations'];
     screens.forEach(id=>{const el=document.getElementById(id);if(el)el.classList.toggle('hidden',id!=='invoicing');});
     if(window.dashboardTimer){clearInterval(window.dashboardTimer);window.dashboardTimer=null;}
     try{localStorage.setItem('inventarioLastScreen','invoicing');sessionStorage.setItem('inventarioLastScreen','invoicing');history.replaceState(null,'','#invoicing');}catch(e){}
@@ -997,7 +1011,7 @@ function openInvoicingScreen(){
     loadInvoiceSales();
   }catch(e){console.error('OPEN_INVOICING_SCREEN',e);const msg=document.getElementById('invoiceSalesMsg');if(msg)msg.textContent='No se pudo abrir Facturación: '+(e?.message||e);}
 }
-function tab(id){if(!canTab(id))return;if(id==='invoicing'){const f=document.getElementById('invoiceFrom'),t=document.getElementById('invoiceTo');const now=new Date();const first=new Date(now.getFullYear(),now.getMonth(),1);if(f&&!f.value)f.value=invoiceLocalDate(first);if(t&&!t.value)t.value=invoiceLocalDate(now);const m=document.getElementById('invoiceSalesMsg');if(m&&!m.textContent)m.textContent='Periodo listo. Consultando ventas…';}try{localStorage.setItem('inventarioLastScreen',id);sessionStorage.setItem('inventarioLastScreen',id);if(location.hash!=='#'+id)history.replaceState(null,'','#'+id)}catch(e){}['dashboard','products','move','suppliers','reports','invoicing','returns','users','mlListings','kits','fullInbound','amazonMappings','cancellations'].forEach(x=>document.getElementById(x)?.classList.toggle('hidden',x!==id));if(window.dashboardTimer){clearInterval(window.dashboardTimer);window.dashboardTimer=null;}if(id==='dashboard'){dash();refreshAmazonAlertCount();window.dashboardTimer=setInterval(()=>{dash();refreshAmazonAlertCount();},30000);}if(id==='products')loadProducts();if(id==='reports')loadReportCustomerOptions();if(id==='invoicing')loadInvoiceSales();if(id==='move'){loadParties();loadMovementPartyMenu();}if(id==='suppliers'){setPartyMode(partyMode);loadSuppliers();loadCustomers();}if(id==='returns'){setReturnType(returnType);}if(id==='users')loadUsers();if(id==='mlListings')loadMLListings();if(id==='kits')loadKitModule();if(id==='cancellations')loadCancellations();if(id==='amazonMappings')loadAmazonMappings();}
+function tab(id){if(!canTab(id))return;if(id==='invoicing'){const f=document.getElementById('invoiceFrom'),t=document.getElementById('invoiceTo');const now=new Date();const first=new Date(now.getFullYear(),now.getMonth(),1);if(f&&!f.value)f.value=invoiceLocalDate(first);if(t&&!t.value)t.value=invoiceLocalDate(now);const m=document.getElementById('invoiceSalesMsg');if(m&&!m.textContent)m.textContent='Periodo listo. Consultando ventas…';}try{localStorage.setItem('inventarioLastScreen',id);sessionStorage.setItem('inventarioLastScreen',id);if(location.hash!=='#'+id)history.replaceState(null,'','#'+id)}catch(e){}['dashboard','products','move','suppliers','reports','invoicing','returns','users','mlListings','kits','fullInbound','amazonMappings','cancellations'].forEach(x=>document.getElementById(x)?.classList.toggle('hidden',x!==id));if(window.dashboardTimer){clearInterval(window.dashboardTimer);window.dashboardTimer=null;}if(id==='dashboard'){dash();refreshAmazonAlertCount();window.dashboardTimer=setInterval(()=>{dash();refreshAmazonAlertCount();},30000);}if(id==='products')loadProducts();if(id==='reports')loadReportCustomerOptions();if(id==='invoicing')loadInvoiceSales();if(id==='invoiceArchive')loadInvoiceArchive();if(id==='move'){loadParties();loadMovementPartyMenu();}if(id==='suppliers'){setPartyMode(partyMode);loadSuppliers();loadCustomers();}if(id==='returns'){setReturnType(returnType);}if(id==='users')loadUsers();if(id==='mlListings')loadMLListings();if(id==='kits')loadKitModule();if(id==='cancellations')loadCancellations();if(id==='amazonMappings')loadAmazonMappings();}
 document.addEventListener('DOMContentLoaded',()=>{['email','password'].forEach(id=>{const el=document.getElementById(id);el?.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();login()}})});});
 async function login(){const emailEl=document.getElementById('email'),passwordEl=document.getElementById('password'),msg=document.getElementById('loginMsg');if(!supa)return msg.textContent='Configura primero Supabase.';const e=emailEl.value.trim(),pw=passwordEl.value;loginPassword=pw;if(!e||!pw){msg.textContent='Escribe tu correo y contraseña.';return}msg.textContent='Conectando con Supabase…';try{const result=await Promise.race([supa.auth.signInWithPassword({email:e,password:pw}),new Promise((_,rej)=>setTimeout(()=>rej(new Error('TIMEOUT')),15000))]);const {data,error}=result;if(error){msg.textContent=(error.code?error.code+': ':'')+error.message;return}if(!data?.user){msg.textContent='No se recibió un usuario válido.';return}msg.textContent='Acceso correcto. Cargando…';await start(data.user)}catch(err){console.error('LOGIN_ERROR',err);if(err?.message==='TIMEOUT'){msg.textContent='No responde el servidor de acceso. Verificando conexión…'}else{msg.textContent='Error de conexión. Verificando Supabase…'}try{const r=await fetch(CFG.url+'/auth/v1/settings',{headers:{apikey:CFG.key}});if(r.ok){msg.textContent='Supabase responde correctamente. El problema está en el inicio de sesión; revisa correo/contraseña.'}else{msg.textContent='Supabase respondió HTTP '+r.status+'. Abre la app de nuevo e inténtalo.'}}catch(testErr){console.error('SUPABASE_NETWORK_TEST',testErr);msg.textContent='No se puede conectar con Supabase desde este navegador. Prueba con datos móviles u otro navegador y desactiva VPN/bloqueadores.'}}}
 async function signup(){const emailEl=document.getElementById('email'),passwordEl=document.getElementById('password'),msg=document.getElementById('loginMsg');const e=emailEl.value.trim(),pw=passwordEl.value;loginPassword=pw;if(!e||!pw){msg.textContent='Para crear la cuenta escribe correo y contraseña.';return}if(pw.length<6){msg.textContent='La contraseña debe tener al menos 6 caracteres.';return}msg.textContent='Creando cuenta…';const {data,error}=await supa.auth.signUp({email:e,password:pw,options:{data:{full_name:e.split('@')[0]},emailRedirectTo:location.origin+'/'}});if(error){msg.textContent=error.message;return}if(data.session&&data.user){msg.textContent='Cuenta creada. Entrando…';await start(data.user)}else{msg.textContent='Cuenta creada. Revisa tu correo para confirmar la cuenta y después entra.'}}
@@ -3680,6 +3694,48 @@ async function downloadInvoiceSandboxXml(stampId){
   if(error||!data?.xml_content){alert('No se pudo recuperar el XML timbrado de Sandbox. '+(error?.message||''));return;}
   const blob=new Blob([data.xml_content],{type:'application/xml;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');
   a.href=url;a.download='CFDI_SANDBOX_TIMBRADO_'+(data.series||'TEST')+'_'+(data.folio||'1')+'_'+(data.uuid_cfdi||'').slice(0,8)+'.xml';document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url);
+}
+async function loadInvoiceArchive(){
+ const out=document.getElementById('invoiceArchiveRows'),msg=document.getElementById('invoiceArchiveStatusMsg'),metrics=document.getElementById('invoiceArchiveMetrics');
+ if(!out)return;
+ if(msg)msg.textContent='Consultando lotes y documentos fiscales…';
+ try{
+  const marketplace=document.getElementById('invoiceArchiveMarketplace')?.value||'';
+  const status=document.getElementById('invoiceArchiveStatus')?.value||'';
+  let query=supa.from('invoice_batches').select('id,marketplace,date_from,date_to,invoice_reference,sales_count,total_amount,status,cfdi_status,created_at,issued_at').neq('cfdi_status','CANCELADO').order('created_at',{ascending:false}).limit(500);
+  if(marketplace)query=query.eq('marketplace',marketplace);
+  if(status)query=query.eq('cfdi_status',status);
+  const [{data:batches,error},{data:stamps,error:stampError}]=await Promise.all([
+   query,
+   supa.from('invoice_batch_production_stamps').select('id,batch_id,stamp_status,provider_code,provider_message,uuid_cfdi,series,folio,stamped_at,pdf_url,xml_url').order('created_at',{ascending:false}).limit(500)
+  ]);
+  if(error)throw error;if(stampError)throw stampError;
+  const byBatch=new Map((stamps||[]).map(x=>[x.batch_id,x])),rows=batches||[];
+  const billed=rows.filter(b=>b.cfdi_status==='TIMBRADO').length,pending=rows.filter(b=>b.cfdi_status==='PENDIENTE_TIMBRADO').length;
+  if(metrics)metrics.innerHTML='<div class="card"><div class="muted">Lotes consultados</div><strong>'+rows.length+'</strong></div><div class="card"><div class="muted">Timbrados en Producción</div><strong>'+billed+'</strong></div><div class="card"><div class="muted">Pendientes de timbrar</div><strong>'+pending+'</strong></div>';
+  if(!rows.length){out.innerHTML='<p class="muted">No hay lotes confirmados con estos filtros.</p>';if(msg)msg.textContent='Consulta terminada.';return;}
+  const labels={amazon:'Amazon',mercadolibre:'Mercado Libre',tiktok:'TikTok Shop'};
+  out.innerHTML='<table class="table"><thead><tr><th>Confirmación</th><th>Marketplace</th><th>Periodo</th><th>Ventas</th><th>Total</th><th>Estado fiscal</th><th>UUID / Folio</th><th>Archivos Factura Digital</th></tr></thead><tbody>'+rows.map(b=>{
+   const st=byBatch.get(b.id),isStamped=b.cfdi_status==='TIMBRADO'&&st?.stamp_status==='STAMPED';
+   const pdfOk=st?.pdf_url&&st.pdf_url.startsWith('https://app.facturadigital.com.mx/');
+   const xmlOk=st?.xml_url&&st.xml_url.startsWith('https://app.facturadigital.com.mx/');
+   const files=isStamped
+    ? (pdfOk?'<a href="'+escapeMLHtml(st.pdf_url)+'" target="_blank" rel="noopener">Descargar PDF</a>':'PDF no disponible')
+      +' · '+(xmlOk?'<a href="'+escapeMLHtml(st.xml_url)+'" target="_blank" rel="noopener">Descargar XML</a>':'<button type="button" class="ghost" onclick="downloadInvoiceProductionXml(\''+st.id+'\')">Descargar XML guardado</button>')
+    : (b.cfdi_status==='TIMBRADO'?'Timbrado reportado, falta asociar archivos de Factura Digital':'Aún no timbrado en Producción');
+   return '<tr><td>'+escapeMLHtml(formatReportDate(b.created_at))+'</td><td>'+escapeMLHtml(labels[b.marketplace]||b.marketplace||'—')+'</td><td>'+escapeMLHtml(b.date_from||'—')+' a '+escapeMLHtml(b.date_to||'—')+'</td><td>'+Number(b.sales_count||0)+'</td><td>'+invoiceMoney(b.total_amount||0)+'</td><td>'+(isStamped?'<strong>FACTURADO · PRODUCCIÓN</strong>':escapeMLHtml(b.cfdi_status==='TIMBRADO'?'TIMBRADO · REVISAR ARCHIVOS':'PENDIENTE DE TIMBRAR'))+'</td><td>'+escapeMLHtml(st?.uuid_cfdi||'—')+(st?.series||st?.folio?'<br>Serie '+escapeMLHtml(st.series||'—')+' · Folio '+escapeMLHtml(st.folio||'—'):'')+'</td><td>'+files+'</td></tr>';
+  }).join('')+'</tbody></table><p class="muted">Solo se consideran documentos guardados como PRODUCTION en Inventario Online. Sandbox se excluye para evitar confundir pruebas con CFDI fiscales.</p>';
+  if(msg)msg.textContent='Consulta terminada. '+rows.length+' lote(s) encontrados.';
+ }catch(e){console.error('LOAD INVOICE ARCHIVE',e);if(msg)msg.textContent='No se pudo consultar el historial: '+(e?.message||e);out.innerHTML='<p class="muted">Error al cargar facturas emitidas.</p>';}
+}
+async function downloadInvoiceProductionXml(stampId){
+ const {data,error}=await supa.from('invoice_batch_production_stamps').select('xml_base64,xml_content,series,folio,uuid_cfdi').eq('id',stampId).single();
+ if(error||!data){alert('No se pudo recuperar el XML de Producción. '+(error?.message||''));return;}
+ let blob;
+ if(data.xml_content)blob=new Blob([data.xml_content],{type:'application/xml;charset=utf-8'});
+ else if(data.xml_base64){const binary=atob(data.xml_base64),bytes=Uint8Array.from(binary,c=>c.charCodeAt(0));blob=new Blob([bytes],{type:'application/xml;charset=utf-8'});}
+ else{alert('Factura Digital no guardó una copia del XML. Usa la liga XML del proveedor.');return;}
+ const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='CFDI_'+(data.series||'')+'_'+(data.folio||'')+'_'+(data.uuid_cfdi||'').slice(0,8)+'.xml';document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url);
 }
 async function loadInvoiceBatchHistory(){
   const out=document.getElementById('invoiceBatchHistory');if(!out)return;
