@@ -85,6 +85,12 @@
  #invoiceSummaryModal>.card>.row:last-of-type button{width:100%;flex:none}
 }
 
+
+#invoiceBulkSelectModal>.card{width:min(560px,100%);padding:22px;border-radius:16px}
+#invoiceBulkSelectModal textarea{box-sizing:border-box;background:#0e1217;border:1px solid #3b4551;border-radius:10px;color:#fff;font:13px ui-monospace,SFMono-Regular,Consolas,monospace;line-height:1.6;padding:12px}
+#invoiceBulkSelectModal .row:last-child{display:flex;gap:10px}
+#invoiceBulkSelectModal .row:last-child button{flex:1}
+
 </style>
 <style>
 .scanner-panel{padding:12px;border:1px solid #2b313a;border-radius:14px;background:#0d1014;position:sticky;top:76px;z-index:40;box-shadow:0 10px 28px rgba(0,0,0,.34)}
@@ -365,9 +371,19 @@
   <div id="invoiceSalesMetrics" class="grid" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:10px 0"></div>
   <div class="row" style="justify-content:space-between;align-items:center">
     <label style="display:flex;align-items:center;gap:8px"><input id="invoiceSelectAll" type="checkbox" onchange="toggleAllInvoiceSales(this.checked)" style="width:auto"> Seleccionar todas las ventas visibles</label>
+    <button type="button" class="ghost" onclick="openInvoiceBulkSelect()">Seleccionar masivamente</button>
     <button type="button" id="invoicePrepareBtn" onclick="prepareInvoiceBatch()" disabled>Detalles Factura</button>
   </div>
   <div id="invoiceSalesTable" style="overflow:auto;margin-top:10px"></div>
+  <div id="invoiceBulkSelectModal" class="hidden" style="position:fixed;inset:0;z-index:10015;background:rgba(0,0,0,.72);display:flex;align-items:center;justify-content:center;padding:14px">
+    <div class="card" style="width:min(560px,100%);max-height:88vh;overflow:auto;background:var(--panel);box-shadow:var(--shadow)">
+      <div class="row" style="justify-content:space-between;align-items:center"><h3 style="margin:0">Seleccionar pedidos masivamente</h3><button type="button" class="ghost" onclick="closeInvoiceBulkSelect()">Cerrar</button></div>
+      <p class="muted">Pega los números de pedido, uno por línea. Se marcarán automáticamente los pedidos que estén en el listado consultado.</p>
+      <textarea id="invoiceBulkOrderNumbers" rows="10" placeholder="2000019026052872&#10;2000019025561168&#10;2000019023627716" style="width:100%;min-height:190px;resize:vertical"></textarea>
+      <div id="invoiceBulkSelectMsg" class="status">La selección masiva solo marca las casillas; no procesa ni bloquea ventas.</div>
+      <div class="row" style="justify-content:flex-end;margin-top:12px"><button type="button" class="ghost" onclick="closeInvoiceBulkSelect()">Cancelar</button><button type="button" onclick="applyInvoiceBulkSelect()">Seleccionar pedidos</button></div>
+    </div>
+  </div>
   <h3 style="margin-top:22px">Lotes confirmados recientemente</h3>
   <div id="invoiceBatchHistory" style="overflow:auto"></div>
   <div id="invoiceSummaryModal" class="hidden" style="position:fixed;inset:0;z-index:10020;background:rgba(0,0,0,.72);display:flex;align-items:center;justify-content:center;padding:14px">
@@ -3484,6 +3500,36 @@ function renderInvoiceSales(){
   if(!invoiceSalesCache.length){out.innerHTML='<div class="status">No hay ventas disponibles para facturar en este periodo.</div>';return;}
   out.innerHTML='<table class="table"><thead><tr><th></th><th>Fecha</th><th>Pedido</th><th>Logística</th><th>Estado</th><th>Artículos</th><th>Importe</th><th>Detalle</th></tr></thead><tbody>'+invoiceSalesCache.map((s,i)=>'<tr><td><input type="checkbox" style="width:auto" '+(invoiceSelectedIds.has(s.sale_id)?'checked':'')+' onchange="toggleInvoiceSale('+i+',this.checked)"></td><td>'+escapeMLHtml(formatReportDate(s.sale_date))+'</td><td>'+escapeMLHtml(s.sale_id)+'</td><td>'+escapeMLHtml(s.logistics)+'</td><td>'+escapeMLHtml(s.source_status)+'</td><td>'+s.items.length+'</td><td>'+invoiceMoney(s.amount)+'</td><td><details><summary>Ver productos</summary>'+invoiceDetailsSummary(s.items)+'</details></td></tr>').join('')+'</tbody></table>';
 }
+
+function openInvoiceBulkSelect(){
+  const modal=document.getElementById('invoiceBulkSelectModal');
+  const msg=document.getElementById('invoiceBulkSelectMsg');
+  const input=document.getElementById('invoiceBulkOrderNumbers');
+  if(!invoiceSalesCache.length){if(msg)msg.textContent='Primero consulta las ventas del marketplace y periodo.';modal?.classList.remove('hidden');return;}
+  if(input)input.value='';
+  if(msg)msg.textContent='Pega los números de pedido, uno por línea. La selección se agregará a las casillas ya marcadas.';
+  modal?.classList.remove('hidden');
+  setTimeout(()=>input?.focus(),0);
+}
+function closeInvoiceBulkSelect(){document.getElementById('invoiceBulkSelectModal')?.classList.add('hidden');}
+function applyInvoiceBulkSelect(){
+  const input=document.getElementById('invoiceBulkOrderNumbers');
+  const msg=document.getElementById('invoiceBulkSelectMsg');
+  const raw=input?.value||'';
+  const requested=[...new Set(raw.split(/[\\r\\n,;\\t]+/).map(x=>x.trim()).filter(Boolean))];
+  if(!requested.length){if(msg)msg.textContent='Pega al menos un número de pedido.';return;}
+  const byId=new Map(invoiceSalesCache.map((sale,index)=>[String(sale.sale_id).trim(),{sale,index}]));
+  const found=[],missing=[];
+  for(const orderId of requested){
+    const hit=byId.get(orderId);
+    if(hit){invoiceSelectedIds.add(hit.sale.sale_id);found.push(orderId);}else missing.push(orderId);
+  }
+  renderInvoiceSales();
+  const summary='Seleccionados: '+found.length+' de '+requested.length+'.'+(missing.length?' No encontrados en el listado actual: '+missing.join(', '):' Todos los pedidos coincidieron.');
+  if(msg)msg.textContent=summary;
+  if(found.length)document.getElementById('invoicePrepareBtn')?.scrollIntoView({behavior:'smooth',block:'nearest'});
+}
+
 function toggleInvoiceSale(i,checked){const s=invoiceSalesCache[i];if(!s)return;if(checked)invoiceSelectedIds.add(s.sale_id);else invoiceSelectedIds.delete(s.sale_id);renderInvoiceSales();}
 function toggleAllInvoiceSales(checked){invoiceSelectedIds=new Set(checked?invoiceSalesCache.map(s=>s.sale_id):[]);renderInvoiceSales();}
 function prepareInvoiceBatch(){
