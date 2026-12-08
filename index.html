@@ -703,8 +703,7 @@ function mlHistItemSummary(value){
     const qty=it.quantity??it.qty??it.units??it.available_quantity??'';
     const map=it.match_method||it.mapping_status||'';
     return `${sku}${title?' · '+title:''}${qty!==''?' · Cant.: '+qty:''}${map?' · '+map:''}`;
-  }).join('
-');
+  }).join('\\n');
 }
 function mlHistPill(text){return `<span class="ml-status-pill">${escapeMLHtml(text||'—')}</span>`}
 async function syncMercadoLibreDropoffHistory(){
@@ -1312,8 +1311,7 @@ async function deleteParty(kind,id,name){
   if(kind==='supplier')await loadSuppliers();else await loadCustomers();await loadParties();
 }
 function esc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
-function attr(v){return esc(v).replace(/
-/g,' ')}
+function attr(v){return esc(v).replace(/\\n/g,' ')}
 async function deleteProduct(id,label){
 if(!isAdminSession())return alert('Solo un administrador puede eliminar productos.');
 const productLabel=String(label||'este producto');
@@ -2931,8 +2929,7 @@ async function changeMLListingsStatus(mode){
   const succeeded=allRows.filter(r=>['paused','activated','already_paused','already_active'].includes(r.action)).length;
   const failed=allRows.filter(r=>r.action==='error').length;
   const skipped=allRows.filter(r=>r.action==='skipped').length;
-  const details=allRows.map(r=>`${r.title||r.ml_item_id}: ${r.action}${r.message?' — '+r.message:''}`).concat(batchErrors).join('
-');
+  const details=allRows.map(r=>`${r.title||r.ml_item_id}: ${r.action}${r.message?' — '+r.message:''}`).concat(batchErrors).join('\\n');
   status.textContent=`Proceso finalizado. Correctas/sin cambio: ${succeeded}; errores de publicación: ${failed}; omitidas: ${skipped}; grupos con respuesta no confirmada: ${batchErrors.length}. Inventario modificado: no.`;
   if(output)output.insertAdjacentHTML('afterbegin',`<details class="card" open><summary>Resultado detallado (${allRows.length} publicaciones respondidas)</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere">${escapeMLHtml(details||'No se recibieron resultados.')}</pre></details>`);
   if(batchErrors.length){status.textContent+=' No repitas toda la operación: primero revisa los grupos sin confirmación.';}
