@@ -53,7 +53,8 @@
 .ml-status-pill{display:inline-block;border:1px solid #4a5360;border-radius:999px;padding:3px 7px;font-size:11px;white-space:normal}
 .ml-hist-detail{max-width:360px;white-space:pre-wrap;overflow-wrap:anywhere;max-height:240px;overflow:auto}
 #mlTestCard>summary{list-style:none}#mlTestCard>summary::-webkit-details-marker{display:none}#mlTestCard>summary:after{content:"＋";float:right;color:#a9b0ba}#mlTestCard[open]>summary:after{content:"−"}
- .dashboard-tabs{display:flex;flex-direction:column;gap:10px;width:100%;margin-top:14px}.dashboard-tabs button{width:100%;min-height:48px;text-align:left;justify-content:flex-start;padding:13px 16px;white-space:normal}.full-inbound-table-wrap{overflow-x:auto;margin-top:12px}.full-inbound-table{min-width:760px;width:100%;border-collapse:collapse}.full-inbound-table th,.full-inbound-table td{padding:9px;border-bottom:1px solid var(--line);text-align:left}.full-inbound-summary{display:flex;gap:12px;flex-wrap:wrap}.full-inbound-summary .status{flex:1;min-width:140px} @media(max-width:700px){.dashboard-tabs{display:flex;flex-direction:column}.dashboard-tabs button{width:100%;min-width:0;flex:none}}\n
+ .dashboard-tabs{display:flex;flex-direction:column;gap:10px;width:100%;margin-top:14px}.dashboard-tabs button{width:100%;min-height:48px;text-align:left;justify-content:flex-start;padding:13px 16px;white-space:normal}.full-inbound-table-wrap{overflow-x:auto;margin-top:12px}.full-inbound-table{min-width:760px;width:100%;border-collapse:collapse}.full-inbound-table th,.full-inbound-table td{padding:9px;border-bottom:1px solid var(--line);text-align:left}.full-inbound-summary{display:flex;gap:12px;flex-wrap:wrap}.full-inbound-summary .status{flex:1;min-width:140px} @media(max-width:700px){.dashboard-tabs{display:flex;flex-direction:column}.dashboard-tabs button{width:100%;min-width:0;flex:none}}
+
 /* Invoice details modal: clean alignment and responsive layout */
 #invoiceSummaryModal{padding:22px!important;backdrop-filter:blur(5px)}
 #invoiceSummaryModal>.card{width:min(1040px,100%)!important;max-height:92vh!important;overflow:auto!important;padding:24px!important;border-radius:18px!important;background:linear-gradient(180deg,#1b2027,#12161b)!important}
@@ -690,7 +691,8 @@ function mlHistItemSummary(value){
     const qty=it.quantity??it.qty??it.units??it.available_quantity??'';
     const map=it.match_method||it.mapping_status||'';
     return `${sku}${title?' · '+title:''}${qty!==''?' · Cant.: '+qty:''}${map?' · '+map:''}`;
-  }).join('\n');
+  }).join('
+');
 }
 function mlHistPill(text){return `<span class="ml-status-pill">${escapeMLHtml(text||'—')}</span>`}
 async function syncMercadoLibreDropoffHistory(){
@@ -1298,7 +1300,8 @@ async function deleteParty(kind,id,name){
   if(kind==='supplier')await loadSuppliers();else await loadCustomers();await loadParties();
 }
 function esc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
-function attr(v){return esc(v).replace(/\n/g,' ')}
+function attr(v){return esc(v).replace(/
+/g,' ')}
 async function deleteProduct(id,label){
 if(!isAdminSession())return alert('Solo un administrador puede eliminar productos.');
 const productLabel=String(label||'este producto');
@@ -2246,7 +2249,8 @@ async function saveSavedAdjust(productId,currentQty,prefix=''){
 }
 
 async function removeSavedProduct(productId,maxQty,silent=false,requestedQty=null,feedbackEl=null){
-  const qtyRaw=silent?String(requestedQty??maxQty):prompt(`¿Cuántas piezas de este producto deseas quitar?\nRegistradas en la fecha seleccionada: ${maxQty}`,String(maxQty));
+  const qtyRaw=silent?String(requestedQty??maxQty):prompt(`¿Cuántas piezas de este producto deseas quitar?
+Registradas en la fecha seleccionada: ${maxQty}`,String(maxQty));
   if(qtyRaw===null)return false;
   const qty=Math.floor(Number(qtyRaw));
   if(!Number.isFinite(qty)||qty<1||qty>maxQty){if(!silent)alert(`La cantidad debe ser un número entero entre 1 y ${maxQty}.`);return false}
@@ -2915,7 +2919,8 @@ async function changeMLListingsStatus(mode){
   const succeeded=allRows.filter(r=>['paused','activated','already_paused','already_active'].includes(r.action)).length;
   const failed=allRows.filter(r=>r.action==='error').length;
   const skipped=allRows.filter(r=>r.action==='skipped').length;
-  const details=allRows.map(r=>`${r.title||r.ml_item_id}: ${r.action}${r.message?' — '+r.message:''}`).concat(batchErrors).join('\n');
+  const details=allRows.map(r=>`${r.title||r.ml_item_id}: ${r.action}${r.message?' — '+r.message:''}`).concat(batchErrors).join('
+');
   status.textContent=`Proceso finalizado. Correctas/sin cambio: ${succeeded}; errores de publicación: ${failed}; omitidas: ${skipped}; grupos con respuesta no confirmada: ${batchErrors.length}. Inventario modificado: no.`;
   if(output)output.insertAdjacentHTML('afterbegin',`<details class="card" open><summary>Resultado detallado (${allRows.length} publicaciones respondidas)</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere">${escapeMLHtml(details||'No se recibieron resultados.')}</pre></details>`);
   if(batchErrors.length){status.textContent+=' No repitas toda la operación: primero revisa los grupos sin confirmación.';}
@@ -2957,7 +2962,8 @@ async function previewMercadoLibreVariants(){
   if(!btn||!status||!out||!field)return;
   if(typeof isAdminSession!=='function'||!isAdminSession()){status.textContent='Solo un administrador puede consultar variantes.';return}
   if(typeof activeBaseKey!=='undefined'&&activeBaseKey!=='bikebeat'){status.textContent='Cambia a la base Bikebeat para consultar la cuenta conectada de Mercado Libre.';return}
-  const raw=field.value.split(/[\n,;\s]+/).map(x=>x.trim()).filter(Boolean);
+  const raw=field.value.split(/[
+,;\s]+/).map(x=>x.trim()).filter(Boolean);
   const ids=[...new Set(raw)];
   const valid=ids.filter(x=>/^MLM\d+$/.test(x)||/^\d{10}$/.test(x));
   const invalid=ids.filter(x=>!valid.includes(x));
@@ -3017,7 +3023,18 @@ async function applyInventorySyncWorkerSingle(){
   const allowed={'3DLLANTAMOT':{item:'MLM2983247363',confirm:'PROCESS_ONE_3DLLANTAMOT_MLM2983247363'},'CRCNGSILC':{item:'MLM1345474530 · variante Negro',confirm:'UPDATE_VARIANT_CRCNGSILC_MLM1345474530'}};
   const test=allowed[sku];
   if(!test){status.textContent='SKU no autorizado. Por ahora solo se permiten 3DLLANTAMOT y CRCNGSILC.';return}
-  const approved=window.confirm(sku==='CRCNGSILC'?`CONFIRMAR ACTUALIZACIÓN DE VARIANTE\n\nSKU: CRCNGSILC (Negro)\nPublicación: MLM1345474530\n\nSe actualizará únicamente la variante cuyo SKU coincida exactamente. Se conservarán las demás variantes y el estado pausado de la publicación. No se modifica inventario interno. ¿Deseas continuar?`:`CONFIRMAR PROCESAMIENTO REAL\n\nSolo SKU ${sku} y publicación ${test.item}.\n\nSi ML ya tiene la cantidad correcta, no se enviará cambio.\n\nNo se modifica inventario interno ni se activa sincronización general. ¿Deseas continuar?`);
+  const approved=window.confirm(sku==='CRCNGSILC'?`CONFIRMAR ACTUALIZACIÓN DE VARIANTE
+
+SKU: CRCNGSILC (Negro)
+Publicación: MLM1345474530
+
+Se actualizará únicamente la variante cuyo SKU coincida exactamente. Se conservarán las demás variantes y el estado pausado de la publicación. No se modifica inventario interno. ¿Deseas continuar?`:`CONFIRMAR PROCESAMIENTO REAL
+
+Solo SKU ${sku} y publicación ${test.item}.
+
+Si ML ya tiene la cantidad correcta, no se enviará cambio.
+
+No se modifica inventario interno ni se activa sincronización general. ¿Deseas continuar?`);
   if(!approved)return;
   btn.disabled=true;status.textContent='Procesando únicamente la prueba autorizada…';out.innerHTML='';
   try{
@@ -3063,7 +3080,13 @@ async function runMercadoLibreSingleSyncTest(){
   if(!btn||!status)return;
   if(typeof isAdminSession!=='function'||!isAdminSession()){status.textContent='Solo un administrador puede ejecutar esta prueba.';return}
   if(typeof activeBaseKey!=='undefined'&&activeBaseKey!=='bikebeat'){status.textContent='Cambia a la base Bikebeat.';return}
-  const accepted=confirm('AUTORIZACIÓN DE CAMBIO REAL\n\nSe actualizará únicamente la publicación MLM2983247363 (SKU 3DLLANTAMOT) a 2 piezas disponibles en Mercado Libre.\n\nNo se modificarán inventarios, movimientos ni otras publicaciones. Mercado Libre podría reactivar automáticamente esta publicación por estar pausada por falta de stock.\n\n¿Confirmas esta única actualización?');
+  const accepted=confirm('AUTORIZACIÓN DE CAMBIO REAL
+
+Se actualizará únicamente la publicación MLM2983247363 (SKU 3DLLANTAMOT) a 2 piezas disponibles en Mercado Libre.
+
+No se modificarán inventarios, movimientos ni otras publicaciones. Mercado Libre podría reactivar automáticamente esta publicación por estar pausada por falta de stock.
+
+¿Confirmas esta única actualización?');
   if(!accepted)return;
   btn.disabled=true;status.textContent='Ejecutando la prueba controlada de una publicación…';
   try{
@@ -3328,7 +3351,13 @@ async function confirmFullInboundDeductions(){
  const bbTotal=bb.reduce((a,x)=>a+x.quantity,0),odTotal=od.reduce((a,x)=>a+x.quantity,0);
  if(!bb.length&&!od.length){alert('No hay descuentos elegibles. Todos los productos están omitidos o no requieren salida.');return}
  const omitted=(frozen.skipped||[]).length;
- if(!confirm(`CONFIRMAR DESCUENTO DEL ENVÍO FULL #${shipment}\n\nBikebeat: ${bbTotal} piezas en ${bb.length} SKU(s)\nODKL: ${odTotal} piezas en ${od.length} SKU(s)\nProductos omitidos: ${omitted}\n\nSe crearán movimientos de salida en las bases correspondientes. Los SKU repetidos ya están acumulados y este envío no podrá descontarse dos veces. ¿Continuar?`))return;
+ if(!confirm(`CONFIRMAR DESCUENTO DEL ENVÍO FULL #${shipment}
+
+Bikebeat: ${bbTotal} piezas en ${bb.length} SKU(s)
+ODKL: ${odTotal} piezas en ${od.length} SKU(s)
+Productos omitidos: ${omitted}
+
+Se crearán movimientos de salida en las bases correspondientes. Los SKU repetidos ya están acumulados y este envío no podrá descontarse dos veces. ¿Continuar?`))return;
  localStorage.setItem(key,JSON.stringify(frozen));
  const btn=document.getElementById('fullInboundApplyBtn');btn.disabled=true;const status=document.getElementById('fullInboundInventoryStatus');
  try{
@@ -3395,7 +3424,8 @@ function exportMLDropoffAudit(){
  if(!mlDropoffAuditRows.length)return;
  const rows=mlDropoffAuditRows.map(r=>({'Resultado':r.result,'ID publicación ML':r.ml_item_id,'ID variante':r.variation_id||'','Estado ML':r.status,'Logística':r.logistics,'Origen logística':r.logistics_source,'SKU en ML':r.sku_ml,'Título publicación':r.title,'Existencia ML':r.quantity_ml,'Existe en BIKEBEAT':r.inventory_exists?'Sí':'No','Coincidencias SKU':r.inventory_matches,'SKU inventario':r.inventory_sku,'Producto inventario':r.inventory_product,'Producto activo':r.inventory_active===null?'':r.inventory_active?'Sí':'No','Relación registrada':r.mapping_exists?'Sí':'No'}));
  if(window.XLSX){const wb=XLSX.utils.book_new(),ws=XLSX.utils.json_to_sheet(rows);XLSX.utils.book_append_sheet(wb,ws,'Auditoria Drop Off');XLSX.writeFile(wb,'Auditoria_DropOff_SKU_BIKEBEAT.xlsx');}
- else{const keys=Object.keys(rows[0]);const csv=[keys.join(','),...rows.map(r=>keys.map(k=>'"'+String(r[k]??'').replace(/"/g,'""')+'"').join(','))].join('\r\n');const blob=new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8;'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='Auditoria_DropOff_SKU_BIKEBEAT.csv';a.click();URL.revokeObjectURL(a.href);}
+ else{const keys=Object.keys(rows[0]);const csv=[keys.join(','),...rows.map(r=>keys.map(k=>'"'+String(r[k]??'').replace(/"/g,'""')+'"').join(','))].join('\r
+');const blob=new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8;'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='Auditoria_DropOff_SKU_BIKEBEAT.csv';a.click();URL.revokeObjectURL(a.href);}
 }
 
 
@@ -3532,7 +3562,8 @@ function applyInvoiceBulkSelect(){
   const input=document.getElementById('invoiceBulkOrderNumbers');
   const msg=document.getElementById('invoiceBulkSelectMsg');
   const raw=input?.value||'';
-  const requested=[...new Set(raw.split(/[\r\n,;\t]+/).map(x=>x.trim()).filter(Boolean))];
+  const requested=[...new Set(raw.split(/[\r
+,;\t]+/).map(x=>x.trim()).filter(Boolean))];
   if(!requested.length){if(msg)msg.textContent='Pega al menos un número de pedido.';return;}
   const byId=new Map(invoiceSalesCache.map((sale,index)=>[String(sale.sale_id).trim(),{sale,index}]));
   const found=[],missing=[];
@@ -3669,7 +3700,11 @@ async function validateInvoiceBatchWithSandbox(batchId,button){
 async function stampInvoiceBatchSandbox(batchId,button){
   const msg=document.getElementById('invoiceSandboxValidationMsg');
   if(!batchId||button?.disabled)return;
-  const approved=confirm('CONFIRMACIÓN DE TIMBRADO DE PRUEBA\\n\\nSe enviará el lote a Factura Digital SANDBOX SIN OmitirTimbrado. Se consumirá 1 crédito ficticio de tus 10 timbres de prueba. El CFDI NO tendrá validez fiscal. El lote seguirá PENDIENTE DE TIMBRADO para producción.\\n\\n¿Autorizas consumir 1 timbre Sandbox para este lote?');
+  const approved=confirm('CONFIRMACIÓN DE TIMBRADO DE PRUEBA\
+\
+Se enviará el lote a Factura Digital SANDBOX SIN OmitirTimbrado. Se consumirá 1 crédito ficticio de tus 10 timbres de prueba. El CFDI NO tendrá validez fiscal. El lote seguirá PENDIENTE DE TIMBRADO para producción.\
+\
+¿Autorizas consumir 1 timbre Sandbox para este lote?');
   if(!approved)return;
   const oldText=button?.textContent;if(button){button.disabled=true;button.textContent='Timbrando prueba…';}
   if(msg)msg.textContent='Enviando una única solicitud de timbrado de prueba. No cierres esta pantalla ni repitas la operación…';
@@ -3723,12 +3758,27 @@ async function loadInvoiceArchive(){
     ? (pdfOk?'<a href="'+escapeMLHtml(st.pdf_url)+'" target="_blank" rel="noopener">Descargar PDF</a>':'PDF no disponible')
       +' · '+(xmlOk?'<a href="'+escapeMLHtml(st.xml_url)+'" target="_blank" rel="noopener">Descargar XML</a>':'<button type="button" class="ghost" onclick="downloadInvoiceProductionXml(\''+st.id+'\')">Descargar XML guardado</button>')
     : (b.cfdi_status==='TIMBRADO'?'Timbrado reportado, falta asociar archivos de Factura Digital':'Aún no timbrado en Producción');
-   const cancelAction=b.cfdi_status==='PENDIENTE_TIMBRADO'?'<button type="button" class="danger" onclick="cancelInvoiceBatchFromArchive(\''+b.id+'\')">Cancelar lote</button>':'—';\n   return '<tr><td>'+escapeMLHtml(formatReportDate(b.created_at))+'</td><td>'+escapeMLHtml(labels[b.marketplace]||b.marketplace||'—')+'</td><td>'+escapeMLHtml(b.date_from||'—')+' a '+escapeMLHtml(b.date_to||'—')+'</td><td>'+Number(b.sales_count||0)+'</td><td>'+invoiceMoney(b.total_amount||0)+'</td><td>'+(isStamped?'<strong>FACTURADO · PRODUCCIÓN</strong>':escapeMLHtml(b.cfdi_status==='TIMBRADO'?'TIMBRADO · REVISAR ARCHIVOS':'PENDIENTE DE TIMBRAR'))+'</td><td>'+escapeMLHtml(st?.uuid_cfdi||'—')+(st?.series||st?.folio?'<br>Serie '+escapeMLHtml(st.series||'—')+' · Folio '+escapeMLHtml(st.folio||'—'):'')+'</td><td>'+files+'</td><td>'+cancelAction+'</td></tr>';
+   const cancelAction=b.cfdi_status==='PENDIENTE_TIMBRADO'?'<button type="button" class="danger" onclick="cancelInvoiceBatchFromArchive(\''+b.id+'\')">Cancelar lote</button>':'—';
+   return '<tr><td>'+escapeMLHtml(formatReportDate(b.created_at))+'</td><td>'+escapeMLHtml(labels[b.marketplace]||b.marketplace||'—')+'</td><td>'+escapeMLHtml(b.date_from||'—')+' a '+escapeMLHtml(b.date_to||'—')+'</td><td>'+Number(b.sales_count||0)+'</td><td>'+invoiceMoney(b.total_amount||0)+'</td><td>'+(isStamped?'<strong>FACTURADO · PRODUCCIÓN</strong>':escapeMLHtml(b.cfdi_status==='TIMBRADO'?'TIMBRADO · REVISAR ARCHIVOS':'PENDIENTE DE TIMBRAR'))+'</td><td>'+escapeMLHtml(st?.uuid_cfdi||'—')+(st?.series||st?.folio?'<br>Serie '+escapeMLHtml(st.series||'—')+' · Folio '+escapeMLHtml(st.folio||'—'):'')+'</td><td>'+files+'</td><td>'+cancelAction+'</td></tr>';
   }).join('')+'</tbody></table><p class="muted">Solo se consideran documentos guardados como PRODUCTION en Inventario Online. Sandbox se excluye para evitar confundir pruebas con CFDI fiscales.</p>';
   if(msg)msg.textContent='Consulta terminada. '+rows.length+' lote(s) encontrados.';
  }catch(e){console.error('LOAD INVOICE ARCHIVE',e);if(msg)msg.textContent='No se pudo consultar el historial: '+(e?.message||e);out.innerHTML='<p class="muted">Error al cargar facturas emitidas.</p>';}
 }
-async function cancelInvoiceBatchFromArchive(batchId){\n const confirmed=confirm('¿Cancelar este lote pendiente de timbrar? Las ventas incluidas se liberarán para que vuelvan a estar disponibles en Facturación. Esta acción no se puede deshacer.');\n if(!confirmed)return;\n const msg=document.getElementById('invoiceArchiveStatusMsg');\n try{\n  if(msg)msg.textContent='Cancelando lote y liberando ventas…';\n  const {data,error}=await supa.rpc('cancel_invoice_batch',{p_batch_id:batchId});\n  if(error)throw error;\n  if(!data?.ok)throw new Error('No se confirmó la cancelación del lote.');\n  if(msg)msg.textContent='Lote cancelado. '+Number(data.sales_released||0)+' venta(s) liberada(s) para facturación.';\n  await loadInvoiceArchive();\n  if(typeof loadInvoiceBatchHistory==='function')await loadInvoiceBatchHistory();\n }catch(e){console.error('CANCEL INVOICE BATCH',e);if(msg)msg.textContent='No se pudo cancelar el lote: '+(e?.message||e);}\n}\nasync function downloadInvoiceProductionXml(stampId){
+async function cancelInvoiceBatchFromArchive(batchId){
+ const confirmed=confirm('¿Cancelar este lote pendiente de timbrar? Las ventas incluidas se liberarán para que vuelvan a estar disponibles en Facturación. Esta acción no se puede deshacer.');
+ if(!confirmed)return;
+ const msg=document.getElementById('invoiceArchiveStatusMsg');
+ try{
+  if(msg)msg.textContent='Cancelando lote y liberando ventas…';
+  const {data,error}=await supa.rpc('cancel_invoice_batch',{p_batch_id:batchId});
+  if(error)throw error;
+  if(!data?.ok)throw new Error('No se confirmó la cancelación del lote.');
+  if(msg)msg.textContent='Lote cancelado. '+Number(data.sales_released||0)+' venta(s) liberada(s) para facturación.';
+  await loadInvoiceArchive();
+  if(typeof loadInvoiceBatchHistory==='function')await loadInvoiceBatchHistory();
+ }catch(e){console.error('CANCEL INVOICE BATCH',e);if(msg)msg.textContent='No se pudo cancelar el lote: '+(e?.message||e);}
+}
+async function downloadInvoiceProductionXml(stampId){
  const {data,error}=await supa.from('invoice_batch_production_stamps').select('xml_base64,xml_content,series,folio,uuid_cfdi').eq('id',stampId).single();
  if(error||!data){alert('No se pudo recuperar el XML de Producción. '+(error?.message||''));return;}
  let blob;
