@@ -464,7 +464,14 @@
       <h3>Detalle del concepto para la factura</h3>
       <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px">
         <label>Descripción del concepto<input id="invoiceConceptDescription" value="Venta"></label>
-        <label>Clave de producto / servicio SAT<input id="invoiceConceptProductKey" value="01010101" inputmode="numeric" maxlength="8"></label>
+        <label id="invoiceGlobalProductKeyField">Clave de producto / servicio SAT<input id="invoiceConceptProductKey" value="01010101" inputmode="numeric" maxlength="8"></label>
+        <div id="invoiceIndividualProductKeyField" class="hidden" style="grid-column:1/-1">
+          <label for="invoiceIndividualProductSearch">Buscar clave SAT por código o descripción</label>
+          <input id="invoiceIndividualProductSearch" type="search" placeholder="Ej. herramienta, bicicleta, pintura o 41116401" autocomplete="off" oninput="searchInvoiceSatProducts(this.value)" style="width:100%">
+          <div id="invoiceIndividualProductResults" class="editbox" style="display:none;max-height:230px;overflow:auto;margin-top:7px"></div>
+          <p id="invoiceIndividualProductSelected" class="muted">No has seleccionado una clave del catálogo.</p>
+          <input id="invoiceIndividualProductKey" type="hidden" value="01010101">
+        </div>
       </div>
       <label style="display:block;margin:12px 0">Folio interno / referencia (opcional)<input id="invoiceReference" placeholder="Referencia de control"></label>
       <h3>Detalle de operaciones incluidas</h3>
@@ -3564,6 +3571,63 @@ let invoiceSelectedIds=new Set();
 let invoicePreparedSales=[];
 let invoiceBusy=false;
 window.invoiceType='global';
+let invoiceSatProductCatalog=null;
+let invoiceSatProductCatalogPromise=null;
+function setInvoiceProductKeyMode(){
+  const individual=(window.invoiceType||'global')==='individual';
+  document.getElementById('invoiceGlobalProductKeyField')?.classList.toggle('hidden',individual);
+  document.getElementById('invoiceIndividualProductKeyField')?.classList.toggle('hidden',!individual);
+}
+async function loadInvoiceSatProductCatalog(){
+  if(invoiceSatProductCatalog)return invoiceSatProductCatalog;
+  if(invoiceSatProductCatalogPromise)return invoiceSatProductCatalogPromise;
+  const results=document.getElementById('invoiceIndividualProductResults');
+  if(results){results.style.display='block';results.textContent='Cargando catálogo SAT…';}
+  invoiceSatProductCatalogPromise=(async()=>{
+    const url='https://raw.githubusercontent.com/bambucode/catalogos_sat_JSON/master/c_ClaveProdServ.json';
+    const response=await fetch(url,{cache:'force-cache'});
+    if(!response.ok)throw new Error('No se pudo descargar el catálogo SAT ('+response.status+').');
+    const data=await response.json();
+    const rows=Array.isArray(data)?data:(data?.data||data?.catalogo||data?.resultados||[]);
+    if(!Array.isArray(rows)||!rows.length)throw new Error('El catálogo recibido no tiene el formato esperado.');
+    invoiceSatProductCatalog=rows.map(row=>{
+      const get=names=>{for(const n of names){const k=Object.keys(row||{}).find(x=>x.toLowerCase()===n.toLowerCase());if(k&&row[k]!=null)return String(row[k]).trim();}return '';};
+      return {code:get(['c_ClaveProdServ','ClaveProdServ','clave','codigo','code']),description:get(['Descripción','Descripcion','descripcion','nombre','Name'])};
+    }).filter(x=>/^\\d{8}$/.test(x.code)&&x.description);
+    if(!invoiceSatProductCatalog.length)throw new Error('No se identificaron claves y descripciones en el catálogo descargado.');
+    return invoiceSatProductCatalog;
+  })();
+  try{return await invoiceSatProductCatalogPromise;}catch(e){invoiceSatProductCatalogPromise=null;throw e;}
+}
+function normalizeInvoiceSatSearch(value){return String(value||'').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase().trim();}
+async function searchInvoiceSatProducts(value){
+  const box=document.getElementById('invoiceIndividualProductResults');
+  if(!box)return;
+  const query=normalizeInvoiceSatSearch(value);
+  if(!query){box.style.display='none';box.innerHTML='';return;}
+  box.style.display='block';box.textContent='Buscando en catálogo SAT…';
+  try{
+    const rows=await loadInvoiceSatProductCatalog();
+    const terms=query.split(/\\s+/).filter(Boolean);
+    const matches=rows.filter(row=>{
+      const hay=normalizeInvoiceSatSearch(row.code+' '+row.description);
+      return terms.every(term=>hay.includes(term));
+    }).slice(0,40);
+    if(!matches.length){box.textContent='No se encontraron coincidencias. Prueba con otra palabra o con el código SAT.';return;}
+    box.innerHTML=matches.map((row,index)=>'<button type="button" class="resultItem" style="width:100%;text-align:left" onclick="selectInvoiceSatProduct('+index+')"><strong>'+escapeMLHtml(row.code)+'</strong><span>'+escapeMLHtml(row.description)+'</span></button>').join('');
+    window.invoiceSatVisibleResults=matches;
+  }catch(e){box.textContent='No se pudo cargar el catálogo: '+(e.message||e);}
+}
+function selectInvoiceSatProduct(index){
+  const row=window.invoiceSatVisibleResults?.[index];if(!row)return;
+  const key=document.getElementById('invoiceIndividualProductKey');
+  const selected=document.getElementById('invoiceIndividualProductSelected');
+  const box=document.getElementById('invoiceIndividualProductResults');
+  if(key)key.value=row.code;
+  if(selected)selected.textContent=row.code+' — '+row.description;
+  if(box){box.style.display='none';box.innerHTML='';}
+  const input=document.getElementById('invoiceIndividualProductSearch');if(input)input.value=row.description;
+}
 function setInvoiceType(type){
   window.invoiceType=type==='individual'?'individual':'global';
   const global=window.invoiceType==='global';
@@ -3571,6 +3635,7 @@ function setInvoiceType(type){
   document.getElementById('invoiceTypeIndividualBtn')?.classList.toggle('ghost',global);
   const help=document.getElementById('invoiceTypeHelp');
   if(help)help.textContent=global?'Factura global: ventas al público en general del periodo seleccionado.':'Factura individual: una o varias ventas seleccionadas para un receptor con datos fiscales.';
+  setInvoiceProductKeyMode();
 }
 
 function invoiceLocalDate(d=new Date()){return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`}
@@ -3735,7 +3800,7 @@ function invoiceFiscalData(){
   ensureInvoiceIssuerDefaults();
   const v=id=>document.getElementById(id)?.value?.trim()||'';
   const type=window.invoiceType||'global';
-  const d={invoice_type:type,issued_at:new Date(v('invoiceIssuedAt')).toISOString(),issuer_rfc:v('invoiceIssuerRfc').toUpperCase(),issuer_name:v('invoiceIssuerName').toUpperCase(),issuer_regime:v('invoiceIssuerRegime'),issuer_zip:v('invoiceIssuerZip'),payment_method:v('invoicePaymentMethod'),payment_form:v('invoicePaymentForm'),payment_terms:v('invoicePaymentTerms'),payment_reference:v('invoicePaymentReference'),bank:v('invoiceBank'),concept_description:v('invoiceConceptDescription')||'Venta',concept_product_service_key:v('invoiceConceptProductKey')||'01010101',cfdi_type:'I'};
+  const d={invoice_type:type,issued_at:new Date(v('invoiceIssuedAt')).toISOString(),issuer_rfc:v('invoiceIssuerRfc').toUpperCase(),issuer_name:v('invoiceIssuerName').toUpperCase(),issuer_regime:v('invoiceIssuerRegime'),issuer_zip:v('invoiceIssuerZip'),payment_method:v('invoicePaymentMethod'),payment_form:v('invoicePaymentForm'),payment_terms:v('invoicePaymentTerms'),payment_reference:v('invoicePaymentReference'),bank:v('invoiceBank'),concept_description:v('invoiceConceptDescription')||'Venta',concept_product_service_key:type==='individual'?(v('invoiceIndividualProductKey')||'01010101'):(v('invoiceConceptProductKey')||'01010101'),cfdi_type:'I'};
   if(type==='individual'){Object.assign(d,{receiver_rfc:v('invoiceIndividualRfc').toUpperCase(),receiver_name:v('invoiceIndividualName').toUpperCase(),receiver_regime:v('invoiceIndividualRegime'),receiver_zip:v('invoiceIndividualZip'),cfdi_use:v('invoiceIndividualUse'),receiver_email:v('invoiceIndividualEmail')});}
   else Object.assign(d,{periodicity:v('invoicePeriodicity'),months:v('invoiceMonths'),year:v('invoiceYear'),receiver_rfc:'XAXX010101000',receiver_name:'PUBLICO EN GENERAL',receiver_regime:'616',receiver_zip:v('invoiceReceiverZip'),cfdi_use:'S01'});
   return d;
