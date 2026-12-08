@@ -496,7 +496,7 @@
   <h2>Facturas emitidas <span class="base-screen-label" data-base-label></span></h2>
   <p class="muted">Historial de lotes confirmados y CFDI timbrados en Producción. Los archivos se descargan desde las ligas oficiales de Factura Digital. Las validaciones y timbres Sandbox no aparecen como facturas fiscales.</p>
   <div class="row" style="align-items:end">
-    <label>Marketplace<select id="invoiceArchiveMarketplace" onchange="loadInvoiceArchive()"><option value="">Todos</option><option value="amazon">Amazon</option><option value="mercadolibre">Mercado Libre</option><option value="tiktok">TikTok Shop</option></select></label>
+    <label>Marketplace<select id="invoiceArchiveMarketplace" onchange="loadInvoiceArchive()"><option value="">Todos</option><option value="amazon">Amazon</option><option value="mercadolibre">Mercado Libre</option><option value="tiktok">TikTok Shop</option><option value="mostrador">Ventas de mostrador</option><option value="servicios">Servicios de facturación</option></select></label>
     <label>Estado<select id="invoiceArchiveStatus" onchange="loadInvoiceArchive()"><option value="">Todos</option><option value="TIMBRADO">Facturado / Timbrado</option><option value="PENDIENTE_TIMBRADO">Pendiente de timbrar</option></select></label>
     <button type="button" id="invoiceArchiveRefresh" onclick="loadInvoiceArchive()">Actualizar historial</button>
   </div>
@@ -3669,7 +3669,9 @@ function setInvoiceType(type){
   ['invoiceSalesMsg','invoiceSalesMetrics','invoiceSalesTable'].forEach(id=>document.getElementById(id)?.classList.toggle('hidden',service));
   document.getElementById('invoiceSelectAll')?.closest('.row')?.classList.toggle('hidden',service);
   document.getElementById('invoicePrepareBtn')?.classList.toggle('hidden',service);
-  if(service){const market=document.getElementById('invoiceMarketplace');if(market)market.value='servicios';invoiceSalesCache=[];invoiceSelectedIds.clear();renderInvoiceSales();}
+  const market=document.getElementById('invoiceMarketplace');
+  if(service){if(market&&market.value!=='servicios')window.invoicePreviousMarketplace=market.value;if(market)market.value='servicios';invoiceSalesCache=[];invoiceSelectedIds.clear();renderInvoiceSales();}
+  else if(market&&market.value==='servicios'){market.value=window.invoicePreviousMarketplace||'amazon';toggleCounterSalesPanel();}
   const help=document.getElementById('invoiceTypeHelp');
   if(help)help.textContent=global?'Factura global: ventas al público en general del periodo seleccionado.':individual?'Factura individual: una o varias ventas seleccionadas para un receptor con datos fiscales.':'Servicios de facturación: una sola partida de servicio a público en general, sin seleccionar ventas ni afectar inventario.';
   const desc=document.getElementById('invoiceConceptDescription'),key=document.getElementById('invoiceConceptProductKey');
