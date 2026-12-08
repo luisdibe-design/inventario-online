@@ -359,7 +359,7 @@
   <p class="muted">Selecciona un marketplace y un periodo. Solo se muestran ventas disponibles para facturar; las ventas confirmadas en un lote quedan como PENDIENTES DE TIMBRADO y no vuelven a aparecer.</p>
   <div class="row" style="align-items:end">
     <label style="flex:1;min-width:190px">Cliente / Marketplace
-      <select id="invoiceMarketplace" onchange="loadInvoiceSales()">
+      <select id="invoiceMarketplace" onchange="toggleCounterSalesPanel();loadInvoiceSales()">
         <option value="amazon">Amazon (Easy Ship, Flex y Full)</option>
         <option value="mercadolibre">Mercado Libre (Full y Drop Off)</option>
         <option value="tiktok">TikTok Shop</option><option value="mostrador">Ventas mostrador</option>
@@ -1011,7 +1011,7 @@ document.addEventListener('DOMContentLoaded',()=>{
   if(to&&!to.value)to.value=invoiceLocalDate(now);
 });
 
-function openInvoicingScreen(){
+function openInvoicingScreen(){toggleCounterSalesPanel();
   try{
     const screens=['dashboard','products','move','suppliers','reports','invoicing','invoiceArchive','returns','users','mlListings','kits','fullInbound','amazonMappings','cancellations'];
     screens.forEach(id=>{const el=document.getElementById(id);if(el)el.classList.toggle('hidden',id!=='invoicing');});
@@ -3473,6 +3473,12 @@ async function saveAmazonAlertMappingAndRetry(){const btn=document.getElementByI
 async function retryAmazonAlert(eventId,confirmedMapping=false){if(!['admin','almacen'].includes(profile?.role)||activeBaseKey!=='bikebeat')return;const ev=amazonAlertRowsCache.find(x=>x.id===eventId);if(!ev||!ev.order_id||!/^\d{3}-\d{7}-\d{7}$/.test(ev.order_id)){alert('Este identificador no puede procesarse con el flujo de pedidos Easy Ship.');return;}if(!confirmedMapping&&!confirm(`Se volverá a consultar el pedido ${ev.order_id} directamente con Amazon. Si está confirmado como Easy Ship y las existencias son suficientes, se registrará la salida. ¿Deseas continuar?`))return;if(amazonAlertBusy)return;amazonAlertBusy=true;const status=document.getElementById('amazonAlertStatus');status.textContent=`Reintentando pedido ${ev.order_id}…`;try{const {data,error}=await supa.functions.invoke('amazon-order-review-retry',{body:{order_id:ev.order_id}});if(error)throw error;const result=data?.inventory_result||{};if(!data?.ok)throw new Error(data?.error||result?.reason||'Amazon no confirmó el procesamiento.');if(['deducted','already_recorded'].includes(result.action)){status.textContent=`Pedido ${ev.order_id}: ${result.action==='deducted'?'descuento registrado correctamente':'la salida ya estaba registrada; no se duplicó'}.`;alert(status.textContent);}else if(result.action==='insufficient_stock'){status.textContent=`Pedido ${ev.order_id}: sigue pendiente por existencia insuficiente. No se descontó inventario.`;alert(status.textContent);}else{status.textContent=`Pedido ${ev.order_id}: sigue en revisión (${result.reason||result.action||'sin resultado'}). No se realizó descuento.`;alert(status.textContent);}await loadAmazonAlerts();}catch(e){console.error('AMAZON_ALERT_RETRY',e);status.textContent='No se pudo reintentar: '+(e?.message||String(e));alert(status.textContent);}finally{amazonAlertBusy=false;}}
 
 
+function toggleCounterSalesPanel(){
+  const panel=document.getElementById('counterSalesPanel');
+  const isCounter=document.getElementById('invoiceMarketplace')?.value==='mostrador';
+  if(panel)panel.classList.toggle('hidden',!isCounter);
+  if(isCounter)loadCounterSales();
+}
 let counterCart=[];
 let counterProductSearchTimer=null;
 function openCounterSaleModal(){
