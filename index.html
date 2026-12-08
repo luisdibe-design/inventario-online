@@ -3664,6 +3664,11 @@ function setInvoiceType(type){
   document.getElementById('invoiceTypeServiceBtn')?.classList.toggle('ghost',!service);
   document.getElementById('invoicePrepareServiceBtn')?.classList.toggle('hidden',!service);
   document.getElementById('invoiceServiceFields')?.classList.toggle('hidden',!service);
+  const marketplaceRow=document.getElementById('invoiceMarketplace')?.closest('.row');if(marketplaceRow)marketplaceRow.classList.toggle('hidden',service);
+  document.getElementById('counterSalesPanel')?.classList.toggle('hidden',service||document.getElementById('invoiceMarketplace')?.value!=='mostrador');
+  ['invoiceSalesMsg','invoiceSalesMetrics','invoiceSalesTable'].forEach(id=>document.getElementById(id)?.classList.toggle('hidden',service));
+  document.getElementById('invoiceSelectAll')?.closest('.row')?.classList.toggle('hidden',service);
+  document.getElementById('invoicePrepareBtn')?.classList.toggle('hidden',service);
   if(service){const market=document.getElementById('invoiceMarketplace');if(market)market.value='servicios';invoiceSalesCache=[];invoiceSelectedIds.clear();renderInvoiceSales();}
   const help=document.getElementById('invoiceTypeHelp');
   if(help)help.textContent=global?'Factura global: ventas al público en general del periodo seleccionado.':individual?'Factura individual: una o varias ventas seleccionadas para un receptor con datos fiscales.':'Servicios de facturación: una sola partida de servicio a público en general, sin seleccionar ventas ni afectar inventario.';
@@ -3996,7 +4001,7 @@ async function loadInvoiceArchive(){
   const billed=rows.filter(b=>b.cfdi_status==='TIMBRADO').length,pending=rows.filter(b=>b.cfdi_status==='PENDIENTE_TIMBRADO').length;
   if(metrics)metrics.innerHTML='<div class="card"><div class="muted">Lotes consultados</div><strong>'+rows.length+'</strong></div><div class="card"><div class="muted">Timbrados en Producción</div><strong>'+billed+'</strong></div><div class="card"><div class="muted">Pendientes de timbrar</div><strong>'+pending+'</strong></div>';
   if(!rows.length){out.innerHTML='<p class="muted">No hay lotes confirmados con estos filtros.</p>';if(msg)msg.textContent='Consulta terminada.';return;}
-  const labels={amazon:'Amazon',mercadolibre:'Mercado Libre',tiktok:'TikTok Shop'};
+  const labels={amazon:'Amazon',mercadolibre:'Mercado Libre',tiktok:'TikTok Shop',mostrador:'Ventas de mostrador',servicios:'Servicios de facturación'};
   out.innerHTML='<table class="table"><thead><tr><th>Confirmación</th><th>Marketplace</th><th>Periodo</th><th>Ventas</th><th>Total</th><th>Estado fiscal</th><th>UUID / Folio</th><th>Archivos Factura Digital</th><th>Acciones</th></tr></thead><tbody>'+rows.map(b=>{
    const st=byBatch.get(b.id),isStamped=b.cfdi_status==='TIMBRADO'&&st?.stamp_status==='STAMPED';
    const pdfOk=st?.pdf_url&&st.pdf_url.startsWith('https://app.facturadigital.com.mx/');
