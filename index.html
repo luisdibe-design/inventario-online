@@ -3584,7 +3584,7 @@ async function loadInvoiceSatProductCatalog(){
   const results=document.getElementById('invoiceIndividualProductResults');
   if(results){results.style.display='block';results.textContent='Cargando catálogo SAT…';}
   invoiceSatProductCatalogPromise=(async()=>{
-    const url='https://raw.githubusercontent.com/bambucode/catalogos_sat_JSON/cfdi-4.0/c_ClaveProdServ.json';
+    const url='https://raw.githubusercontent.com/bambucode/catalogos_sat_JSON/CFDI_4.0_20%2F26%2F1204/c_ClaveProdServ.json';
     const response=await fetch(url,{cache:'force-cache'});
     if(!response.ok)throw new Error('No se pudo descargar el catálogo SAT ('+response.status+').');
     const data=await response.json();
@@ -3592,7 +3592,7 @@ async function loadInvoiceSatProductCatalog(){
     if(!Array.isArray(rows)||!rows.length)throw new Error('El catálogo recibido no tiene el formato esperado.');
     invoiceSatProductCatalog=rows.map(row=>{
       const get=names=>{for(const n of names){const k=Object.keys(row||{}).find(x=>x.toLowerCase()===n.toLowerCase());if(k&&row[k]!=null)return String(row[k]).trim();}return '';};
-      return {code:get(['c_ClaveProdServ','ClaveProdServ','clave','codigo','code']),description:get(['Descripción','Descripcion','descripcion','nombre','Name'])};
+      return {code:get(['id','c_ClaveProdServ','ClaveProdServ','clave','codigo','code']),description:get(['Descripción','Descripcion','descripcion','nombre','Name']),synonyms:get(['palabrasSimilares','palabras_similares','sinonimos'])};
     }).filter(x=>/^\\d{8}$/.test(x.code)&&x.description);
     if(!invoiceSatProductCatalog.length)throw new Error('No se identificaron claves y descripciones en el catálogo descargado.');
     return invoiceSatProductCatalog;
@@ -3610,7 +3610,7 @@ async function searchInvoiceSatProducts(value){
     const rows=await loadInvoiceSatProductCatalog();
     const terms=query.split(/\\s+/).filter(Boolean);
     const matches=rows.filter(row=>{
-      const hay=normalizeInvoiceSatSearch(row.code+' '+row.description);
+      const hay=normalizeInvoiceSatSearch(row.code+' '+row.description+' '+row.synonyms);
       return terms.every(term=>hay.includes(term));
     }).slice(0,40);
     if(!matches.length){box.textContent='No se encontraron coincidencias. Prueba con otra palabra o con el código SAT.';return;}
