@@ -485,7 +485,7 @@
       <label style="display:block;margin:12px 0">Folio interno / referencia (opcional)<input id="invoiceReference" placeholder="Referencia de control"></label>
       <h3>Detalle de operaciones incluidas</h3>
       <div id="invoiceSummaryRows" style="overflow:auto;max-height:38vh"></div>
-      <p class="muted">La vista previa no procesa ni bloquea ventas. Al confirmar se guardará la factura y las ventas quedarán bloqueadas para evitar duplicados.</p>
+      <p id="invoiceConfirmNotice" class="muted">La vista previa no procesa ni bloquea ventas. Al confirmar se guardará la factura y las ventas quedarán bloqueadas para evitar duplicados.</p>
       <div class="row" style="justify-content:flex-end;flex-wrap:wrap"><button class="ghost" onclick="closeInvoiceSummary()">Volver</button><button type="button" class="ghost" onclick="openInvoicePrintablePreview()">Vista previa imprimible</button><button id="invoiceConfirmBtn" onclick="confirmInvoiceBatch()">Guardar factura y bloquear ventas</button></div>
       <div id="invoiceConfirmMsg" class="status"></div>
     </div>
@@ -3821,7 +3821,9 @@ function prepareInvoiceBatch(){
   document.getElementById('invoiceGlobalReceiverFields')?.classList.toggle('hidden',window.invoiceType==='individual');
   document.querySelector('#invoiceSummaryModal h2').textContent=window.invoiceType==='individual'?'Factura individual':window.invoiceType==='service'?'Factura de servicios de facturación':'Factura global';
   document.querySelector('#invoiceSummaryModal h3').textContent=window.invoiceType==='individual'?'Datos fiscales del receptor · Factura individual':window.invoiceType==='service'?'Datos fiscales del receptor · Público en general':'Fecha y datos de la factura global';
-  document.getElementById('invoiceSummaryMetrics').innerHTML=`<div class="card"><div class="muted">Pedidos</div><div class="metric">${invoicePreparedSales.length}</div></div><div class="card"><div class="muted">Importe total</div><div class="metric">${invoiceMoney(total)} MXN</div></div>`;
+  document.getElementById('invoiceSummaryMetrics').innerHTML=`<div class="card"><div class="muted">${window.invoiceType==='service'?'Conceptos':'Pedidos'}</div><div class="metric">${invoicePreparedSales.length}</div></div><div class="card"><div class="muted">Importe total con IVA</div><div class="metric">${invoiceMoney(total)} MXN</div></div>`;
+  document.getElementById('invoiceConfirmNotice').textContent=window.invoiceType==='service'?'Esta factura registra únicamente el servicio. No bloquea ventas ni modifica inventario.':'La vista previa no procesa ni bloquea ventas. Al confirmar se guardará la factura y las ventas quedarán bloqueadas para evitar duplicados.';
+  document.getElementById('invoiceConfirmBtn').textContent=window.invoiceType==='service'?'Guardar factura de servicios':'Guardar factura y bloquear ventas';
   document.getElementById('invoiceSummaryRows').innerHTML=window.invoiceType==='service'?'<table class="table"><thead><tr><th>Concepto</th><th>Cantidad</th><th>Unidad</th><th>Clave SAT</th></tr></thead><tbody><tr><td>Servicios de facturación</td><td>1</td><td>E48</td><td>84111506</td></tr></tbody></table>':'<table class="table"><thead><tr><th>Pedido</th><th>Fecha venta</th><th>Modalidad</th><th>Productos</th><th>Total</th></tr></thead><tbody>'+invoicePreparedSales.map(s=>'<tr><td>'+escapeMLHtml(platform==='mostrador'?(s.operation_folio||s.sale_id):s.sale_id)+'</td><td>'+escapeMLHtml(formatReportDate(s.sale_date))+'</td><td>'+escapeMLHtml(s.logistics)+'</td><td>'+s.items.length+'</td><td>'+invoiceMoney(s.amount)+'</td></tr>').join('')+'</tbody></table>';
   const now=new Date();const local=new Date(now.getTime()-now.getTimezoneOffset()*60000).toISOString().slice(0,19);
   document.getElementById('invoiceIssuedAt').value=local;
