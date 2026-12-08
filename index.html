@@ -3627,7 +3627,7 @@ async function validateInvoiceBatchWithSandbox(batchId,button){
     if(data?.ok){
       const m=data.xml_metadata||{};
       const em=m.emisor||{},re=m.receptor||{};
-      if(msg)msg.textContent='VALIDACIÓN SANDBOX CORRECTA · XML guardado · '+(data.batch?.sales_count||0)+' ventas · '+invoiceMoney(data.batch?.total_amount||0)+' MXN. XML '+(data.xml_bytes||0)+' bytes · SHA-256 '+(data.xml_sha256||'—')+'. Emisor '+(em.rfc||'—')+' · Receptor '+(re.rfc||'—')+' · Total XML '+(m.total||'—')+' · '+(m.conceptos_count||0)+' conceptos · '+(m.tiene_timbre_fiscal?'Contiene TimbreFiscalDigital':'Sin TimbreFiscalDigital, como corresponde a la prueba').+' No se consumió crédito ni se modificó el lote.';
+      if(msg)msg.textContent='VALIDACIÓN SANDBOX CORRECTA · XML guardado · '+(data.batch?.sales_count||0)+' ventas · '+invoiceMoney(data.batch?.total_amount||0)+' MXN. XML '+(data.xml_bytes||0)+' bytes · SHA-256 '+(data.xml_sha256||'—')+'. Emisor '+(em.rfc||'—')+' · Receptor '+(re.rfc||'—')+' · Total XML '+(m.total||'—')+' · '+(m.conceptos_count||0)+' conceptos · '+(m.tiene_timbre_fiscal?'Contiene TimbreFiscalDigital':'Sin TimbreFiscalDigital, como corresponde a la prueba')+' No se consumió crédito ni se modificó el lote.';
       await loadInvoiceBatchHistory();
     }else{
       const details=Array.isArray(data?.errors)?data.errors.map(x=>[x.field,x.message||x.value].filter(Boolean).join(': ')).join(' | '):'';
