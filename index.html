@@ -3585,21 +3585,30 @@ async function loadInvoiceSatProductCatalog(){
   if(results){results.style.display='block';results.textContent='Cargando catálogo SAT…';}
   invoiceSatProductCatalogPromise=(async()=>{
     const url='https://raw.githubusercontent.com/bambucode/catalogos_sat_JSON/CFDI_4.0_20%2F26%2F1204/c_ClaveProdServ.json';
-    const response=await fetch(url,{cache:'force-cache'});
+    const response=await fetch(url,{cache:'no-store'});
     if(!response.ok)throw new Error('No se pudo descargar el catálogo SAT ('+response.status+').');
     const data=await response.json();
-    const rows=Array.isArray(data)?data:(data?.data||data?.catalogo||data?.resultados||[]);
+    const rows=Array.isArray(data)?data:(data?.data||data?.catalogo||data?.resultados||data?.items||[]);
     if(!Array.isArray(rows)||!rows.length)throw new Error('El catálogo recibido no tiene el formato esperado.');
-    invoiceSatProductCatalog=rows.map(row=>{
-      const get=names=>{for(const n of names){const k=Object.keys(row||{}).find(x=>x.toLowerCase()===n.toLowerCase());if(k&&row[k]!=null)return String(row[k]).trim();}return '';};
-      return {code:get(['id','c_ClaveProdServ','ClaveProdServ','clave','codigo','code']),description:get(['Descripción','Descripcion','descripcion','nombre','Name']),synonyms:get(['palabrasSimilares','palabras_similares','sinonimos'])};
-    }).filter(x=>/^\\d{8}$/.test(x.code)&&x.description);
-    if(!invoiceSatProductCatalog.length)throw new Error('No se identificaron claves y descripciones en el catálogo descargado.');
+    const readField=(row,names)=>{
+      for(const name of names){
+        if(row?.[name]!=null&&String(row[name]).trim())return String(row[name]).trim();
+        const key=Object.keys(row||{}).find(k=>k.toLowerCase()===name.toLowerCase());
+        if(key&&row[key]!=null&&String(row[key]).trim())return String(row[key]).trim();
+      }
+      return '';
+    };
+    invoiceSatProductCatalog=rows.map(row=>({
+      code:readField(row,['id','c_ClaveProdServ','ClaveProdServ','clave','codigo','code']),
+      description:readField(row,['descripcion','Descripción','Descripcion','nombre','Name','description']),
+      synonyms:readField(row,['palabrasSimilares','palabras_similares','sinonimos','sinónimos','synonyms'])
+    })).filter(x=>/^\\d{8}$/.test(x.code)&&x.description);
+    if(!invoiceSatProductCatalog.length)throw new Error('El catálogo se descargó, pero no se pudieron leer sus claves y descripciones.');
     return invoiceSatProductCatalog;
   })();
   try{return await invoiceSatProductCatalogPromise;}catch(e){invoiceSatProductCatalogPromise=null;throw e;}
 }
-function normalizeInvoiceSatSearch(value){return String(value||'').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase().trim();}
+function normalizeInvoiceSatSearch(value){return String(value||'').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();}
 async function searchInvoiceSatProducts(value){
   const box=document.getElementById('invoiceIndividualProductResults');
   if(!box)return;
@@ -3608,25 +3617,25 @@ async function searchInvoiceSatProducts(value){
   box.style.display='block';box.textContent='Buscando en catálogo SAT…';
   try{
     const rows=await loadInvoiceSatProductCatalog();
-    // Prioriza coincidencias exactas de clave y comienzos de descripción.
     const terms=query.split(/\\s+/).filter(Boolean);
     const matches=rows.map(row=>{
       const description=normalizeInvoiceSatSearch(row.description);
       const synonyms=normalizeInvoiceSatSearch(row.synonyms);
-      const hay=normalizeInvoiceSatSearch(row.code+' '+row.description+' '+row.synonyms);
+      const code=normalizeInvoiceSatSearch(row.code);
+      const hay=code+' '+description+' '+synonyms;
       if(!terms.every(term=>hay.includes(term)))return null;
       let score=0;
-      if(String(row.code)===query)score+=1000;
-      if(String(row.code).startsWith(query))score+=500;
+      if(code===query)score+=1000;
+      if(code.startsWith(query))score+=500;
       if(description.startsWith(query))score+=250;
-      if(terms.every(term=>description.includes(term)))score+=100;
-      if(synonyms&&terms.every(term=>synonyms.includes(term)))score+=25;
+      if(terms.every(term=>description.includes(term)))score+=150;
+      if(terms.every(term=>synonyms.includes(term)))score+=75;
       return {...row,score};
     }).filter(Boolean).sort((a,b)=>b.score-a.score||a.code.localeCompare(b.code)).slice(0,40);
-    if(!matches.length){box.textContent='No se encontraron coincidencias. Prueba con otra palabra o con el código SAT.';return;}
-    box.innerHTML=matches.map((row,index)=>'<button type="button" class="resultItem" style="width:100%;text-align:left" onclick="selectInvoiceSatProduct('+index+')"><strong>'+escapeMLHtml(row.code)+'</strong><span>'+escapeMLHtml(row.description)+'</span></button>').join('');
+    if(!matches.length){box.textContent='No se encontraron coincidencias en '+rows.length.toLocaleString('es-MX')+' claves del catálogo SAT. Prueba con otra palabra o con el código SAT.';return;}
     window.invoiceSatVisibleResults=matches;
-  }catch(e){box.textContent='No se pudo cargar el catálogo: '+(e.message||e);}
+    box.innerHTML=matches.map((row,index)=>'<button type="button" class="resultItem" style="width:100%;text-align:left" onclick="selectInvoiceSatProduct('+index+')"><strong>'+escapeMLHtml(row.code)+'</strong><span>'+escapeMLHtml(row.description)+'</span></button>').join('');
+  }catch(e){box.textContent='No se pudo cargar el catálogo SAT: '+(e.message||e);}
 }
 function selectInvoiceSatProduct(index){
   const row=window.invoiceSatVisibleResults?.[index];if(!row)return;
