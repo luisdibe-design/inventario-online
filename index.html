@@ -3839,7 +3839,7 @@ function validateInvoiceFiscalData(){
   }
   if(d.concept_description!=='Venta')return 'La descripción del concepto debe ser Venta.';
   if(d.invoice_type!=='individual'&&d.concept_product_service_key!=='01010101')return 'La factura global debe conservar la clave SAT 01010101.';
-  if(d.invoice_type==='individual'&&!/^\\d{8}$/.test(d.concept_product_service_key))return 'Selecciona una clave de producto o servicio SAT válida de 8 dígitos.';
+  if(d.invoice_type==='individual'&&!/^\d{8}$/.test(d.concept_product_service_key))return 'Selecciona una clave de producto o servicio SAT válida de 8 dígitos.';
   return '';
 }
 function openInvoicePrintablePreview(){
