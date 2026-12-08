@@ -425,7 +425,7 @@
       </div>
       <h3>Detalle del concepto para la factura</h3>
       <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px">
-        <label>Descripción del concepto<input id="invoiceConceptDescription" value="VENTA CON ACT"></label>
+        <label>Descripción del concepto<input id="invoiceConceptDescription" value="Venta"></label>
         <label>Clave de producto / servicio SAT<input id="invoiceConceptProductKey" value="01010101" inputmode="numeric" maxlength="8"></label>
       </div>
       <label style="display:block;margin:12px 0">Folio interno / referencia (opcional)<input id="invoiceReference" placeholder="Referencia de control"></label>
@@ -3566,7 +3566,7 @@ function ensureInvoiceIssuerDefaults(){
 function invoiceFiscalData(){
   ensureInvoiceIssuerDefaults();
   const v=id=>document.getElementById(id)?.value?.trim()||'';
-  return {issued_at:new Date(v('invoiceIssuedAt')).toISOString(),periodicity:v('invoicePeriodicity'),months:v('invoiceMonths'),year:v('invoiceYear'),issuer_rfc:v('invoiceIssuerRfc').toUpperCase(),issuer_name:v('invoiceIssuerName').toUpperCase(),issuer_regime:v('invoiceIssuerRegime'),issuer_zip:v('invoiceIssuerZip'),receiver_rfc:'XAXX010101000',receiver_name:'PUBLICO EN GENERAL',receiver_regime:'616',receiver_zip:v('invoiceReceiverZip'),cfdi_use:'S01',payment_method:v('invoicePaymentMethod'),payment_form:v('invoicePaymentForm'),payment_terms:v('invoicePaymentTerms'),payment_reference:v('invoicePaymentReference'),bank:v('invoiceBank'),concept_description:v('invoiceConceptDescription')||'VENTA CON ACT',concept_product_service_key:v('invoiceConceptProductKey')||'01010101',cfdi_type:'I'};
+  return {issued_at:new Date(v('invoiceIssuedAt')).toISOString(),periodicity:v('invoicePeriodicity'),months:v('invoiceMonths'),year:v('invoiceYear'),issuer_rfc:v('invoiceIssuerRfc').toUpperCase(),issuer_name:v('invoiceIssuerName').toUpperCase(),issuer_regime:v('invoiceIssuerRegime'),issuer_zip:v('invoiceIssuerZip'),receiver_rfc:'XAXX010101000',receiver_name:'PUBLICO EN GENERAL',receiver_regime:'616',receiver_zip:v('invoiceReceiverZip'),cfdi_use:'S01',payment_method:v('invoicePaymentMethod'),payment_form:v('invoicePaymentForm'),payment_terms:v('invoicePaymentTerms'),payment_reference:v('invoicePaymentReference'),bank:v('invoiceBank'),concept_description:'Venta',concept_product_service_key:v('invoiceConceptProductKey')||'01010101',cfdi_type:'I'};
 }
 function validateInvoiceFiscalData(){
   const d=invoiceFiscalData();
@@ -3574,7 +3574,7 @@ function validateInvoiceFiscalData(){
   if(!d.issuer_rfc||!d.issuer_name||!d.issuer_regime||!/^\d{5}$/.test(d.issuer_zip))return 'Completa RFC, razón social, régimen fiscal y código postal del emisor.';
   if(!/^\d{5}$/.test(d.receiver_zip))return 'Captura el código postal fiscal que corresponda al domicilio del emisor para el receptor genérico.';
   if(!d.periodicity||!d.months||!d.year||!d.payment_method||!d.payment_form)return 'Completa clave del mes, periodicidad, año, método y forma de pago.';
-  if(d.concept_description!=='VENTA CON ACT'||d.concept_product_service_key!=='01010101')return 'El concepto debe conservar VENTA CON ACT y la clave SAT 01010101.';
+  if(d.concept_description!=='Venta'||d.concept_product_service_key!=='01010101')return 'La descripción del concepto debe ser Venta y conservar la clave SAT 01010101.';
   return '';
 }
 function openInvoicePrintablePreview(){
@@ -3592,7 +3592,7 @@ function openInvoicePrintablePreview(){
   const subtotal=operations.reduce((n,s)=>n+s.base,0);
   const iva=operations.reduce((n,s)=>n+s.vat,0);
   const total=operations.reduce((n,s)=>n+s.gross,0);
-  const rows=operations.map(s=>'<tr><td>'+escapeMLHtml(s.sale_id)+'</td><td>'+escapeMLHtml(formatReportDate(s.sale_date))+'</td><td>1</td><td>ACT</td><td>01010101</td><td>VENTA</td><td class="num">'+money(s.base)+'</td><td class="num">'+money(s.vat)+'</td><td class="num">'+money(s.gross)+'</td></tr>').join('');
+  const rows=operations.map(s=>'<tr><td>'+escapeMLHtml(s.sale_id)+'</td><td>'+escapeMLHtml(formatReportDate(s.sale_date))+'</td><td>1</td><td>ACT</td><td>01010101</td><td>Venta</td><td class="num">'+money(s.base)+'</td><td class="num">'+money(s.vat)+'</td><td class="num">'+money(s.gross)+'</td></tr>').join('');
   const w=window.open('','_blank');if(!w){document.getElementById('invoiceConfirmMsg').textContent='Permite ventanas emergentes para mostrar la vista previa.';return;}
   w.document.write('<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Vista previa factura global</title><style>body{font:13px Arial,sans-serif;color:#222;margin:28px}h1,h2{margin:8px 0}table{border-collapse:collapse;width:100%;margin:12px 0}td,th{border:1px solid #bbb;padding:7px;text-align:left;vertical-align:top}.num{text-align:right;white-space:nowrap}.totals{margin:20px 0 20px auto;width:330px}.totals div{display:flex;justify-content:space-between;padding:5px;border-bottom:1px solid #ddd}.grand{font-size:19px;font-weight:bold}.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.muted{color:#555}.notice{border:1px solid #c99b45;background:#fff8e8;padding:10px;margin:14px 0}@media print{button{display:none}body{margin:12mm}table{font-size:10px}}</style></head><body><h1>FACTURA GLOBAL · VISTA PREVIA</h1><p class="muted">Documento preliminar de control. No es CFDI timbrado ni sustituye el XML certificado.</p><div class="grid"><div><h2>EMISOR</h2><p>'+escapeMLHtml(d.issuer_rfc)+'<br>'+escapeMLHtml(d.issuer_name)+'<br>Régimen: '+escapeMLHtml(d.issuer_regime)+'<br>CP: '+escapeMLHtml(d.issuer_zip)+'</p></div><div><h2>RECEPTOR</h2><p>XAXX010101000<br>PUBLICO EN GENERAL<br>Régimen: 616 - Sin obligaciones fiscales<br>Uso CFDI: S01<br>CP: '+escapeMLHtml(d.receiver_zip)+'</p></div></div><h2>DATOS DEL COMPROBANTE</h2><p>Fecha/hora: '+escapeMLHtml(d.issued_at)+'<br>Tipo: I - Ingreso · Método: '+escapeMLHtml(d.payment_method)+' · Forma: '+escapeMLHtml(d.payment_form)+'<br>Periodicidad: '+escapeMLHtml(d.periodicity)+' · Mes: '+escapeMLHtml(monthLabel)+' ('+escapeMLHtml(d.months)+') · Año: '+escapeMLHtml(d.year)+'<br>Origen: '+escapeMLHtml(platform)+'</p><h2>DETALLE DE OPERACIONES</h2><table><thead><tr><th>Folio de operación (pedido)</th><th>Fecha</th><th>Cantidad</th><th>Unidad</th><th>Clave SAT</th><th>Descripción</th><th>Subtotal</th><th>IVA 16%</th><th>Total</th></tr></thead><tbody>'+rows+'</tbody></table><div class="totals"><div><span>Subtotal</span><strong>'+money(subtotal)+'</strong></div><div><span>IVA trasladado (16%)</span><strong>'+money(iva)+'</strong></div><div class="grand"><span>Total</span><strong>'+money(total)+' MXN</strong></div></div><p>Condiciones: '+escapeMLHtml(d.payment_terms)+' · Referencia: '+escapeMLHtml(d.payment_reference)+' · Banco: '+escapeMLHtml(d.bank)+'</p><button onclick="window.print()">Imprimir / Guardar PDF</button></body></html>');
   w.document.close();
