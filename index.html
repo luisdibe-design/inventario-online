@@ -3608,11 +3608,21 @@ async function searchInvoiceSatProducts(value){
   box.style.display='block';box.textContent='Buscando en catálogo SAT…';
   try{
     const rows=await loadInvoiceSatProductCatalog();
+    // Prioriza coincidencias exactas de clave y comienzos de descripción.
     const terms=query.split(/\\s+/).filter(Boolean);
-    const matches=rows.filter(row=>{
+    const matches=rows.map(row=>{
+      const description=normalizeInvoiceSatSearch(row.description);
+      const synonyms=normalizeInvoiceSatSearch(row.synonyms);
       const hay=normalizeInvoiceSatSearch(row.code+' '+row.description+' '+row.synonyms);
-      return terms.every(term=>hay.includes(term));
-    }).slice(0,40);
+      if(!terms.every(term=>hay.includes(term)))return null;
+      let score=0;
+      if(String(row.code)===query)score+=1000;
+      if(String(row.code).startsWith(query))score+=500;
+      if(description.startsWith(query))score+=250;
+      if(terms.every(term=>description.includes(term)))score+=100;
+      if(synonyms&&terms.every(term=>synonyms.includes(term)))score+=25;
+      return {...row,score};
+    }).filter(Boolean).sort((a,b)=>b.score-a.score||a.code.localeCompare(b.code)).slice(0,40);
     if(!matches.length){box.textContent='No se encontraron coincidencias. Prueba con otra palabra o con el código SAT.';return;}
     box.innerHTML=matches.map((row,index)=>'<button type="button" class="resultItem" style="width:100%;text-align:left" onclick="selectInvoiceSatProduct('+index+')"><strong>'+escapeMLHtml(row.code)+'</strong><span>'+escapeMLHtml(row.description)+'</span></button>').join('');
     window.invoiceSatVisibleResults=matches;
