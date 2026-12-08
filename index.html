@@ -3618,52 +3618,77 @@ async function validateInvoiceBatchWithSandbox(batchId,button){
   const msg=document.getElementById('invoiceSandboxValidationMsg');
   if(!batchId||button?.disabled)return;
   if(!confirm('Se enviarán los datos de este lote a Factura Digital SANDBOX para generar y validar el XML SIN TIMBRAR. No se emitirá un CFDI fiscal ni se consumirá un timbre. ¿Continuar?'))return;
-  const oldText=button?.textContent;
-  if(button){button.disabled=true;button.textContent='Validando…';}
-  if(msg)msg.textContent='Enviando JSON a Factura Digital Sandbox. Esta prueba no timbra ni modifica las ventas…';
+  const oldText=button?.textContent;if(button){button.disabled=true;button.textContent='Validando…';}
+  if(msg)msg.textContent='Validando XML en Factura Digital Sandbox…';
   try{
-    const {data,error}=await supa.functions.invoke('facturadigital-validate',{body:{batch_id:batchId}});
+    const {data,error}=await supa.functions.invoke('facturadigital-validate',{body:{batch_id:batchId,action:'validate'}});
     if(error)throw error;
-    if(data?.ok){
-      const m=data.xml_metadata||{};
-      const em=m.emisor||{},re=m.receptor||{};
-      if(msg)msg.textContent='VALIDACIÓN SANDBOX CORRECTA · XML guardado · '+(data.batch?.sales_count||0)+' ventas · '+invoiceMoney(data.batch?.total_amount||0)+' MXN. XML '+(data.xml_bytes||0)+' bytes · SHA-256 '+(data.xml_sha256||'—')+'. Emisor '+(em.rfc||'—')+' · Receptor '+(re.rfc||'—')+' · Total XML '+(m.total||'—')+' · '+(m.conceptos_count||0)+' conceptos · '+(m.tiene_timbre_fiscal?'Contiene TimbreFiscalDigital':'Sin TimbreFiscalDigital, como corresponde a la prueba')+' No se consumió crédito ni se modificó el lote.';
-      await loadInvoiceBatchHistory();
-    }else{
-      const details=Array.isArray(data?.errors)?data.errors.map(x=>[x.field,x.message||x.value].filter(Boolean).join(': ')).join(' | '):'';
-      if(msg)msg.textContent='FACTURA DIGITAL REPORTÓ OBSERVACIONES · Código '+(data?.provider_code??'—')+' · '+(data?.message||data?.error||'Error sin detalle')+(details?' · '+details:'');
-      await loadInvoiceBatchHistory();
-    }
-  }catch(e){
-    console.error('FACTURADIGITAL SANDBOX VALIDATION',e);
-    if(msg)msg.textContent='No se pudo completar la validación: '+(e?.message||e)+'. El lote permanece sin cambios.';
-  }finally{
-    if(button){button.disabled=false;button.textContent=oldText||'Validar en Sandbox';}
-  }
+    if(data?.ok){const m=data.xml_metadata||{},em=m.emisor||{},re=m.receptor||{};
+      if(msg)msg.textContent='VALIDACIÓN SANDBOX CORRECTA · XML guardado · '+(data.batch?.sales_count||0)+' ventas · '+invoiceMoney(data.batch?.total_amount||0)+' MXN · Emisor '+(em.rfc||'—')+' · Receptor '+(re.rfc||'—')+' · Total '+(m.total||'—')+' · '+(m.conceptos_count||0)+' conceptos. No se consumió crédito.';
+    }else if(msg)msg.textContent='FACTURA DIGITAL REPORTÓ OBSERVACIONES · Código '+(data?.provider_code??'—')+' · '+(data?.message||data?.error||'Error sin detalle');
+    await loadInvoiceBatchHistory();
+  }catch(e){console.error(e);if(msg)msg.textContent='No se pudo completar la validación: '+(e?.message||e)+'. El lote permanece sin cambios.';}
+  finally{if(button){button.disabled=false;button.textContent=oldText||'Validar en Sandbox';}}
+}
+async function stampInvoiceBatchSandbox(batchId,button){
+  const msg=document.getElementById('invoiceSandboxValidationMsg');
+  if(!batchId||button?.disabled)return;
+  const approved=confirm('CONFIRMACIÓN DE TIMBRADO DE PRUEBA\\n\\nSe enviará el lote a Factura Digital SANDBOX SIN OmitirTimbrado. Se consumirá 1 crédito ficticio de tus 10 timbres de prueba. El CFDI NO tendrá validez fiscal. El lote seguirá PENDIENTE DE TIMBRADO para producción.\\n\\n¿Autorizas consumir 1 timbre Sandbox para este lote?');
+  if(!approved)return;
+  const oldText=button?.textContent;if(button){button.disabled=true;button.textContent='Timbrando prueba…';}
+  if(msg)msg.textContent='Enviando una única solicitud de timbrado de prueba. No cierres esta pantalla ni repitas la operación…';
+  try{
+    const {data,error}=await supa.functions.invoke('facturadigital-validate',{body:{batch_id:batchId,action:'stamp_sandbox'}});
+    if(error)throw error;
+    if(data?.ok&&data?.sandbox){
+      if(msg)msg.textContent='TIMBRADO SANDBOX CORRECTO · UUID '+data.uuid+' · Serie '+data.series+' · Folio '+data.folio+' · XML '+data.xml_bytes+' bytes. Crédito ficticio utilizado: 1. SIN VALIDEZ FISCAL. El lote continúa pendiente para producción.';
+    }else if(msg)msg.textContent='RESPUESTA DE FACTURA DIGITAL · Código '+(data?.provider_code??'—')+' · '+(data?.message||data?.error||'No se confirmó el timbrado. Si aparece código 5034, no repitas: primero verifica el UUID en Factura Digital.');
+    await loadInvoiceBatchHistory();
+  }catch(e){console.error('FACTURADIGITAL SANDBOX STAMP',e);if(msg)msg.textContent='No se pudo confirmar la respuesta. NO vuelvas a timbrar todavía: revisaremos el portal de Factura Digital para descartar que se haya generado un UUID. '+(e?.message||e);}
+  finally{if(button){button.disabled=false;button.textContent=oldText||'Timbrar prueba Sandbox';}}
 }
 async function downloadInvoiceValidationXml(validationId){
   const {data,error}=await supa.from('invoice_batch_validations').select('xml_content,series,folio,created_at').eq('id',validationId).single();
   if(error||!data?.xml_content){alert('No se pudo recuperar el XML guardado. '+(error?.message||''));return;}
-  const blob=new Blob([data.xml_content],{type:'application/xml;charset=utf-8'});
-  const url=URL.createObjectURL(blob),a=document.createElement('a');
-  a.href=url;a.download='CFDI_SANDBOX_'+(data.series||'TEST')+'_'+(data.folio||'1')+'_'+validationId.slice(0,8)+'.xml';
-  document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url);
+  const blob=new Blob([data.xml_content],{type:'application/xml;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');
+  a.href=url;a.download='CFDI_SANDBOX_VALIDACION_'+(data.series||'TEST')+'_'+(data.folio||'1')+'.xml';document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url);
+}
+async function downloadInvoiceSandboxXml(stampId){
+  const {data,error}=await supa.from('invoice_batch_sandbox_stamps').select('xml_content,series,folio,uuid_cfdi').eq('id',stampId).single();
+  if(error||!data?.xml_content){alert('No se pudo recuperar el XML timbrado de Sandbox. '+(error?.message||''));return;}
+  const blob=new Blob([data.xml_content],{type:'application/xml;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');
+  a.href=url;a.download='CFDI_SANDBOX_TIMBRADO_'+(data.series||'TEST')+'_'+(data.folio||'1')+'_'+(data.uuid_cfdi||'').slice(0,8)+'.xml';document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url);
 }
 async function loadInvoiceBatchHistory(){
   const out=document.getElementById('invoiceBatchHistory');if(!out)return;
   try{
-    const [{data,error},{data:validations,error:vError}]=await Promise.all([
+    const [{data,error},{data:validations,error:vError},{data:stamps,error:sError}]=await Promise.all([
       supa.from('invoice_batches').select('id,marketplace,date_from,date_to,invoice_reference,sales_count,total_amount,status,cfdi_status,created_at').order('created_at',{ascending:false}).limit(15),
-      supa.from('invoice_batch_validations').select('id,batch_id,validation_status,provider_code,provider_message,series,folio,xml_bytes,xml_metadata,created_at').order('created_at',{ascending:false}).limit(100)
+      supa.from('invoice_batch_validations').select('id,batch_id,validation_status,provider_code,provider_message,series,folio,xml_bytes,xml_metadata,created_at').order('created_at',{ascending:false}).limit(100),
+      supa.from('invoice_batch_sandbox_stamps').select('id,batch_id,stamp_status,provider_code,provider_message,uuid_cfdi,series,folio,pdf_url,xml_url,created_at').order('created_at',{ascending:false}).limit(100)
     ]);
-    if(error)throw error;if(vError)throw vError;
-    const latest=new Map();(validations||[]).forEach(v=>{if(!latest.has(v.batch_id))latest.set(v.batch_id,v);});
-    out.innerHTML=!data?.length?'<p class="muted">Todavía no hay lotes confirmados.</p>':'<table class="table"><thead><tr><th>Fecha de confirmación</th><th>Marketplace</th><th>Periodo</th><th>Ventas</th><th>Total</th><th>Folio factura</th><th>Estado</th><th>Validación XML</th><th>Archivo</th></tr></thead><tbody>'+data.map(b=>{
-      const v=latest.get(b.id),m=v?.xml_metadata||{},em=m.emisor||{},re=m.receptor||{};
+    if(error)throw error;if(vError)throw vError;if(sError)throw sError;
+    const latest=new Map(),stampMap=new Map();
+    (validations||[]).forEach(v=>{if(!latest.has(v.batch_id))latest.set(v.batch_id,v);});
+    (stamps||[]).forEach(v=>{if(!stampMap.has(v.batch_id))stampMap.set(v.batch_id,v);});
+    out.innerHTML=!data?.length?'<p class="muted">Todavía no hay lotes confirmados.</p>':'<table class="table"><thead><tr><th>Fecha de confirmación</th><th>Marketplace</th><th>Periodo</th><th>Ventas</th><th>Total</th><th>Folio factura</th><th>Estado</th><th>Validación XML</th><th>Archivo / Prueba</th></tr></thead><tbody>'+data.map(b=>{
+      const v=latest.get(b.id),st=stampMap.get(b.id),m=v?.xml_metadata||{},em=m.emisor||{},re=m.receptor||{};
       const validation=v?(v.validation_status==='VALIDATED'?'VALIDADO EN SANDBOX':'OBSERVACIONES · '+escapeMLHtml(v.provider_code||'')):'SIN VALIDAR';
       const details=v?.validation_status==='VALIDATED'?'XML '+(v.xml_bytes||0)+' bytes · Emisor '+escapeMLHtml(em.rfc||'—')+' · Receptor '+escapeMLHtml(re.rfc||'—')+' · Total '+escapeMLHtml(m.total||'—')+' · '+(m.conceptos_count||0)+' conceptos':'';
-      return '<tr><td>'+escapeMLHtml(formatReportDate(b.created_at))+'</td><td>'+escapeMLHtml(({amazon:'Amazon',mercadolibre:'Mercado Libre',tiktok:'TikTok Shop'})[b.marketplace])+'</td><td>'+b.date_from+' a '+b.date_to+'</td><td>'+b.sales_count+'</td><td>'+invoiceMoney(b.total_amount)+'</td><td>'+escapeMLHtml(b.invoice_reference||'—')+'</td><td>'+(b.cfdi_status==='TIMBRADO'?'TIMBRADO':'PENDIENTE DE TIMBRADO')+'</td><td>'+validation+(details?'<br><small>'+details+'</small>':'')+'</td><td>'+(v?.validation_status==='VALIDATED'&&v.id?'<button type="button" class="ghost" onclick="downloadInvoiceValidationXml(\''+v.id+'\')">Descargar XML</button>':'—')+(b.cfdi_status==='TIMBRADO'?'':'<br><button type="button" class="ghost" onclick="validateInvoiceBatchWithSandbox(\''+b.id+'\',this)">Validar en Sandbox</button>')+'</td></tr>';
-    }).join('')+'</tbody></table><p class="muted">El XML de esta etapa está sellado pero NO timbrado. Factura Digital no genera PDF en modo OmitirTimbrado; el PDF fiscal estará disponible al timbrar.</p>';
+      let files='';
+      if(st?.stamp_status==='STAMPED'){
+        files='<strong>TIMBRADO SANDBOX</strong><br>UUID '+escapeMLHtml(st.uuid_cfdi||'—')+'<br><button type="button" class="ghost" onclick="downloadInvoiceSandboxXml(\''+st.id+'\')">Descargar XML timbrado</button>'+(st.pdf_url?'<br><a href="'+escapeMLHtml(st.pdf_url)+'" target="_blank" rel="noopener">Abrir PDF Sandbox</a>':'')+(st.xml_url?'<br><a href="'+escapeMLHtml(st.xml_url)+'" target="_blank" rel="noopener">Abrir XML proveedor</a>':'');
+      }else if(st?.stamp_status==='UNCERTAIN'){
+        files='<strong>ESTADO POR VERIFICAR</strong><br>No reintentar hasta comprobar UUID en Factura Digital';
+      }else if(st?.stamp_status==='ERROR'){
+        files='Error Sandbox: '+escapeMLHtml(st.provider_code||'');
+      }else if(v?.validation_status==='VALIDATED'){
+        files='<button type="button" class="ghost" onclick="downloadInvoiceValidationXml(\''+v.id+'\')">Descargar XML validación</button><br><button type="button" class="ghost" onclick="stampInvoiceBatchSandbox(\''+b.id+'\',this)">Timbrar prueba Sandbox (1 crédito)</button>';
+      }else{
+        files='<button type="button" class="ghost" onclick="validateInvoiceBatchWithSandbox(\''+b.id+'\',this)">Validar en Sandbox</button>';
+      }
+      return '<tr><td>'+escapeMLHtml(formatReportDate(b.created_at))+'</td><td>'+escapeMLHtml(({amazon:'Amazon',mercadolibre:'Mercado Libre',tiktok:'TikTok Shop'})[b.marketplace])+'</td><td>'+b.date_from+' a '+b.date_to+'</td><td>'+b.sales_count+'</td><td>'+invoiceMoney(b.total_amount)+'</td><td>'+escapeMLHtml(b.invoice_reference||'—')+'</td><td>'+(b.cfdi_status==='TIMBRADO'?'TIMBRADO':'PENDIENTE DE TIMBRADO')+(st?.stamp_status==='STAMPED'?'<br><small>Prueba sin validez fiscal</small>':'')+'</td><td>'+validation+(details?'<br><small>'+details+'</small>':'')+'</td><td>'+files+'</td></tr>';
+    }).join('')+'</tbody></table><p class="muted">Los timbres Sandbox no tienen validez fiscal. Un timbrado Sandbox nunca cambia el estado fiscal de producción del lote.</p>';
   }catch(e){out.innerHTML='<p class="muted">No se pudo consultar el historial: '+escapeMLHtml(e.message||e)+'</p>';}
 }
 document.addEventListener('DOMContentLoaded',()=>{const f=document.getElementById('invoiceFrom'),t=document.getElementById('invoiceTo');if(f&&!f.value)f.value=invoiceLocalDate();if(t&&!t.value)t.value=invoiceLocalDate();});
