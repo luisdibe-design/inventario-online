@@ -442,6 +442,7 @@
         <label>Régimen fiscal (clave SAT)<input id="invoiceIssuerRegime" inputmode="numeric" maxlength="3" value="625" placeholder="Clave SAT"></label>
         <label>Código postal fiscal<input id="invoiceIssuerZip" inputmode="numeric" maxlength="5" value="55717" placeholder="5 dígitos"></label>
       </div>
+      <div id="invoiceGlobalReceiverFields">
       <h3>Receptor · Público en General</h3>
       <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px">
         <label>RFC<input value="XAXX010101000" readonly></label>
@@ -449,6 +450,7 @@
         <label>Régimen fiscal<input value="616 - Sin obligaciones fiscales" readonly></label>
         <label>Código postal fiscal del receptor<input id="invoiceReceiverZip" inputmode="numeric" maxlength="5" placeholder="Código postal del establecimiento emisor"></label>
         <label>Uso de CFDI<input value="S01 - Sin efectos fiscales" readonly></label>
+      </div>
       </div>
       <h3>Datos de pago y comprobante</h3>
       <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px">
@@ -3700,6 +3702,7 @@ function prepareInvoiceBatch(){
   else document.getElementById('invoiceSummaryMeta').textContent=`${({amazon:'Amazon',mercadolibre:'Mercado Libre',tiktok:'TikTok Shop'})[platform]} · ${invoicePreparedSales.length} pedido(s) seleccionados`;
   document.getElementById('invoiceGlobalFields')?.classList.toggle('hidden',window.invoiceType==='individual');
   document.getElementById('invoiceIndividualFields')?.classList.toggle('hidden',window.invoiceType!=='individual');
+  document.getElementById('invoiceGlobalReceiverFields')?.classList.toggle('hidden',window.invoiceType==='individual');
   document.querySelector('#invoiceSummaryModal h2').textContent=window.invoiceType==='individual'?'Factura individual':'Factura global';
   document.querySelector('#invoiceSummaryModal h3').textContent=window.invoiceType==='individual'?'Datos fiscales del receptor · Factura individual':'Fecha y datos de la factura global';
   document.getElementById('invoiceSummaryMetrics').innerHTML=`<div class="card"><div class="muted">Pedidos</div><div class="metric">${invoicePreparedSales.length}</div></div><div class="card"><div class="muted">Importe total</div><div class="metric">${invoiceMoney(total)} MXN</div></div>`;
