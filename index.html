@@ -3614,6 +3614,27 @@ async function confirmInvoiceBatch(){
   }catch(e){console.error('CONFIRM INVOICE BATCH',e);msg.textContent='No se pudo confirmar el lote: '+(e.message||e)+'. No se marcaron ventas como facturadas.';}
   finally{invoiceBusy=false;btn.disabled=false;}
 }
+async function cancelInvoiceBatch(batchId,button){
+  if(!batchId||button?.disabled)return;
+  const approved=confirm('¿Eliminar este lote pendiente de timbrado? Las ventas incluidas se liberarán y volverán a aparecer en Ventas visibles a facturar. Se conservará el historial de validación y pruebas Sandbox. Esta acción no se puede deshacer.');
+  if(!approved)return;
+  const oldText=button?.textContent;
+  if(button){button.disabled=true;button.textContent='Liberando ventas…';}
+  const msg=document.getElementById('invoiceSandboxValidationMsg');
+  if(msg)msg.textContent='Cancelando lote y liberando ventas…';
+  try{
+    const {data,error}=await supa.rpc('cancel_invoice_batch',{p_batch_id:batchId});
+    if(error)throw error;
+    if(!data?.ok)throw new Error('La base de datos no confirmó la cancelación.');
+    if(msg)msg.textContent='Lote cancelado correctamente. '+Number(data.sales_released||0)+' venta(s) liberadas y disponibles nuevamente para facturar.';
+    await loadInvoiceSales();
+    await loadInvoiceBatchHistory();
+  }catch(e){
+    console.error('CANCEL INVOICE BATCH',e);
+    if(msg)msg.textContent='No se pudo cancelar el lote: '+(e?.message||e)+'. No se modificó el lote.';
+    if(button){button.disabled=false;button.textContent=oldText||'Eliminar lote';}
+  }
+}
 async function validateInvoiceBatchWithSandbox(batchId,button){
   const msg=document.getElementById('invoiceSandboxValidationMsg');
   if(!batchId||button?.disabled)return;
@@ -3663,7 +3684,7 @@ async function loadInvoiceBatchHistory(){
   const out=document.getElementById('invoiceBatchHistory');if(!out)return;
   try{
     const [{data,error},{data:validations,error:vError},{data:stamps,error:sError}]=await Promise.all([
-      supa.from('invoice_batches').select('id,marketplace,date_from,date_to,invoice_reference,sales_count,total_amount,status,cfdi_status,created_at').order('created_at',{ascending:false}).limit(15),
+      supa.from('invoice_batches').select('id,marketplace,date_from,date_to,invoice_reference,sales_count,total_amount,status,cfdi_status,created_at').neq('cfdi_status','CANCELADO').order('created_at',{ascending:false}).limit(15),
       supa.from('invoice_batch_validations').select('id,batch_id,validation_status,provider_code,provider_message,series,folio,xml_bytes,xml_metadata,created_at').order('created_at',{ascending:false}).limit(100),
       supa.from('invoice_batch_sandbox_stamps').select('id,batch_id,stamp_status,provider_code,provider_message,uuid_cfdi,series,folio,pdf_url,xml_url,created_at').order('created_at',{ascending:false}).limit(100)
     ]);
@@ -3687,7 +3708,7 @@ async function loadInvoiceBatchHistory(){
       }else{
         files='<button type="button" class="ghost" onclick="validateInvoiceBatchWithSandbox(\''+b.id+'\',this)">Validar en Sandbox</button>';
       }
-      return '<tr><td>'+escapeMLHtml(formatReportDate(b.created_at))+'</td><td>'+escapeMLHtml(({amazon:'Amazon',mercadolibre:'Mercado Libre',tiktok:'TikTok Shop'})[b.marketplace])+'</td><td>'+b.date_from+' a '+b.date_to+'</td><td>'+b.sales_count+'</td><td>'+invoiceMoney(b.total_amount)+'</td><td>'+escapeMLHtml(b.invoice_reference||'—')+'</td><td>'+(b.cfdi_status==='TIMBRADO'?'TIMBRADO':'PENDIENTE DE TIMBRADO')+(st?.stamp_status==='STAMPED'?'<br><small>Prueba sin validez fiscal</small>':'')+'</td><td>'+validation+(details?'<br><small>'+details+'</small>':'')+'</td><td>'+files+'</td></tr>';
+      return '<tr><td>'+escapeMLHtml(formatReportDate(b.created_at))+'</td><td>'+escapeMLHtml(({amazon:'Amazon',mercadolibre:'Mercado Libre',tiktok:'TikTok Shop'})[b.marketplace])+'</td><td>'+b.date_from+' a '+b.date_to+'</td><td>'+b.sales_count+'</td><td>'+invoiceMoney(b.total_amount)+'</td><td>'+escapeMLHtml(b.invoice_reference||'—')+'</td><td>'+(b.cfdi_status==='TIMBRADO'?'TIMBRADO':'PENDIENTE DE TIMBRADO')+(st?.stamp_status==='STAMPED'?'<br><small>Prueba sin validez fiscal</small>':'')+'</td><td>'+validation+(details?'<br><small>'+details+'</small>':'')+'</td><td>'+files+(b.cfdi_status==='PENDIENTE_TIMBRADO'&&b.status!=='ANULADO'?'<br><button type="button" class="danger" onclick="cancelInvoiceBatch(\\''+b.id+'\\',this)">Eliminar lote</button>':'')+'</td></tr>';
     }).join('')+'</tbody></table><p class="muted">Los timbres Sandbox no tienen validez fiscal. Un timbrado Sandbox nunca cambia el estado fiscal de producción del lote.</p>';
   }catch(e){out.innerHTML='<p class="muted">No se pudo consultar el historial: '+escapeMLHtml(e.message||e)+'</p>';}
 }
