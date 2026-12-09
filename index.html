@@ -4084,7 +4084,7 @@ async function loadInvoiceBatchHistory(){
       }else if(st?.stamp_status==='ERROR'){
         files='Error Sandbox: '+escapeMLHtml(st.provider_code||'');
       }else if(v?.validation_status==='VALIDATED'){
-        files='<button type="button" class="ghost" onclick="downloadInvoiceValidationXml(\''+v.id+'\')">Descargar XML validación</button><br><button type="button" class="ghost" onclick="stampInvoiceBatchSandbox(\''+b.id+'\',this)">Timbrar prueba Sandbox (1 crédito)</button>';
+        files='<button type="button" class="ghost" onclick="downloadInvoiceValidationXml(\''+v.id+'\')">Descargar XML validación</button><br><button type="button" class="ghost" onclick="validateInvoiceBatchWithSandbox(\''+b.id+'\',this)">Volver a validar en Sandbox</button><br><button type="button" class="ghost" onclick="stampInvoiceBatchSandbox(\''+b.id+'\',this)">Timbrar prueba Sandbox (1 crédito)</button>';
       }else{
         files='<button type="button" class="ghost" onclick="validateInvoiceBatchWithSandbox(\''+b.id+'\',this)">Validar en Sandbox</button>';
       }
