@@ -4081,6 +4081,8 @@ async function loadInvoiceBatchHistory(){
         files='<strong>TIMBRADO SANDBOX</strong><br>UUID '+escapeMLHtml(st.uuid_cfdi||'—')+'<br><button type="button" class="ghost" onclick="downloadInvoiceSandboxXml(\''+st.id+'\')">Descargar XML timbrado</button>'+(st.pdf_url?'<br><a href="'+escapeMLHtml(st.pdf_url)+'" target="_blank" rel="noopener">Abrir PDF Sandbox</a>':'')+(st.xml_url?'<br><a href="'+escapeMLHtml(st.xml_url)+'" target="_blank" rel="noopener">Abrir XML proveedor</a>':'');
       }else if(st?.stamp_status==='UNCERTAIN'){
         files='<strong>ESTADO POR VERIFICAR</strong><br>No reintentar hasta comprobar UUID en Factura Digital';
+      }else if(st?.stamp_status==='ERROR' && String(st.provider_code)==='400'){
+        files='<strong>Intento anterior rechazado por validación fiscal (sin UUID)</strong><br>'+escapeMLHtml(st.provider_message||'')+'<br><button type="button" class="ghost" onclick="validateInvoiceBatchWithSandbox(\''+b.id+'\',this)">Volver a validar en Sandbox</button>'+(v?.validation_status==='VALIDATED'?'<br><button type="button" class="ghost" onclick="downloadInvoiceValidationXml(\''+v.id+'\')">Descargar XML validación</button><br><button type="button" class="ghost" onclick="stampInvoiceBatchSandbox(\''+b.id+'\',this)">Reintentar timbrado Sandbox (1 crédito)</button>':'');
       }else if(st?.stamp_status==='ERROR'){
         files='Error Sandbox: '+escapeMLHtml(st.provider_code||'');
       }else if(v?.validation_status==='VALIDATED'){
