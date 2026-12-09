@@ -3801,7 +3801,7 @@ function applyInvoiceBulkSelect(){
   const input=document.getElementById('invoiceBulkOrderNumbers');
   const msg=document.getElementById('invoiceBulkSelectMsg');
   const raw=input?.value||'';
-  const requested=[...new Set(raw.split(/[\\s,;]+/).map(x=>x.trim()).filter(Boolean))];
+  const requested=[...new Set(raw.split(/[\s,;]+/).map(x=>x.trim()).filter(Boolean))];
   if(!requested.length){if(msg)msg.textContent='Pega al menos un número de pedido.';return;}
   const byId=new Map(invoiceSalesCache.map((sale,index)=>[String(sale.sale_id).trim(),{sale,index}]));
   const found=[],missing=[];
