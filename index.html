@@ -3566,12 +3566,29 @@ async function saveCounterSale(){
   }catch(e){msg.textContent='No se pudo registrar la venta: '+(e.message||e);}
   finally{if(btn){btn.disabled=false;btn.textContent='Confirmar venta y descontar inventario';}}
 }
+async function deleteCounterSale(id){
+  const sale=(window.counterSalesHistoryData||[]).find(x=>x.id===id);
+  if(!confirm('¿Eliminar esta venta de mostrador? Solo se permite si no está facturada ni vinculada a un lote. Se eliminarán sus movimientos asociados y se restaurará el inventario.'))return;
+  const msg=document.getElementById('counterSaleMsg');
+  try{
+    const {data,error}=await supa.rpc('delete_counter_sale',{p_sale_id:id});
+    if(error)throw error;
+    if(!data?.ok)throw new Error('La base de datos no confirmó la eliminación.');
+    if(msg)msg.textContent='Venta MOSTRADOR-'+data.folio+' eliminada. Inventario restaurado y '+data.movements_removed+' movimiento(s) asociado(s) retirado(s).';
+    await loadCounterSales();
+    await loadInvoiceSales();
+  }catch(e){
+    if(msg)msg.textContent='No se pudo eliminar la venta: '+(e.message||e);
+  }
+}
+
 async function loadCounterSales(){
   const out=document.getElementById('counterSalesHistory');if(!out)return;
   try{
     const {data,error}=await supa.from('counter_sales').select('id,folio,sale_date,customer_name,total_amount,invoice_status,status').order('sale_date',{ascending:false}).limit(100);
     if(error)throw error;
-    out.innerHTML='<h4>Ventas de mostrador recientes</h4>'+(!data?.length?'<p class="muted">Todavía no hay ventas registradas.</p>':'<table class="table"><thead><tr><th>Fecha</th><th>Folio</th><th>Cliente</th><th>Total</th><th>Estado factura</th></tr></thead><tbody>'+data.map(x=>'<tr><td>'+escapeMLHtml(formatReportDate(x.sale_date))+'</td><td>MOSTRADOR-'+x.folio+'</td><td>'+escapeMLHtml(x.customer_name||'Público en general')+'</td><td>'+invoiceMoney(x.total_amount)+'</td><td>'+escapeMLHtml(x.invoice_status)+'</td></tr>').join('')+'</tbody></table>');
+    window.counterSalesHistoryData=data||[];
+    out.innerHTML='<h4>Ventas de mostrador recientes</h4>'+(!data?.length?'<p class="muted">Todavía no hay ventas registradas.</p>':'<table class="table"><thead><tr><th>Fecha</th><th>Folio</th><th>Cliente</th><th>Total</th><th>Estado factura</th><th>Acciones</th></tr></thead><tbody>'+data.map(x=>'<tr><td>'+escapeMLHtml(formatReportDate(x.sale_date))+'</td><td>MOSTRADOR-'+x.folio+'</td><td>'+escapeMLHtml(x.customer_name||'Público en general')+'</td><td>'+invoiceMoney(x.total_amount)+'</td><td>'+escapeMLHtml(x.invoice_status)+'</td><td>'+(x.invoice_status==='PENDIENTE'&&x.status==='CONFIRMADA'?'<button type="button" class="danger" onclick="deleteCounterSale(\''+x.id+'\')">Eliminar</button>':'<span class="muted">No disponible</span>')+'</td></tr>').join('')+'</tbody></table>');
   }catch(e){out.textContent='No se pudo consultar el historial de mostrador: '+(e.message||e);}
 }
 
