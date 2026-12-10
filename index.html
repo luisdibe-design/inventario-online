@@ -3835,7 +3835,7 @@ function prepareInvoiceBatch(){
   if(window.invoiceType==='service')document.getElementById('invoiceSummaryMeta').textContent='Servicio de facturación · Público en general';
   else if(platform==='mostrador')document.getElementById('invoiceSummaryMeta').textContent=`Ventas de mostrador · ${invoicePreparedSales.length} venta(s) seleccionadas`;
   else document.getElementById('invoiceSummaryMeta').textContent=`${({amazon:'Amazon',mercadolibre:'Mercado Libre',tiktok:'TikTok Shop'})[platform]} · ${invoicePreparedSales.length} pedido(s) seleccionados`;
-  document.getElementById('invoiceGlobalFields')?.classList.toggle('hidden',!['global','service'].includes(window.invoiceType));
+  const globalFields=document.getElementById('invoiceGlobalFields');if(globalFields){const showGlobalFields=['global','service'].includes(window.invoiceType);globalFields.classList.toggle('hidden',!showGlobalFields);globalFields.style.display=showGlobalFields?'block':'none';}
   document.getElementById('invoiceIndividualFields')?.classList.toggle('hidden',window.invoiceType!=='individual');
   document.getElementById('invoiceGlobalReceiverFields')?.classList.toggle('hidden',window.invoiceType==='individual');
   document.querySelector('#invoiceSummaryModal h2').textContent=window.invoiceType==='individual'?'Factura individual':window.invoiceType==='service'?'Factura de servicios de facturación':'Factura global';
