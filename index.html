@@ -3905,7 +3905,16 @@ async function loadInvoiceSalesInternal(){
       const ids=eligible.map(o=>o.tiktok_order_id);let items=[];
       for(let i=0;i<ids.length;i+=100){const r=await supa.from('tiktok_shop_order_items').select('tiktok_order_id,seller_sku,product_name,quantity,raw_line_item').in('tiktok_order_id',ids.slice(i,i+100)).limit(10000);if(r.error)throw r.error;items.push(...(r.data||[]));}
       const im=new Map();for(const it of items){const raw=it.raw_line_item||{},a=im.get(it.tiktok_order_id)||[];const qty=Number(it.quantity||1),price=Number(raw.sale_price||0);a.push({sku:it.seller_sku||'',name:it.product_name||raw.product_name||raw.sku_name||'',quantity:qty,unit_price:price,line_total:price*qty});im.set(it.tiktok_order_id,a);}
-      for(const o of eligible){const its=im.get(o.tiktok_order_id)||[];const amount=its.reduce((n,x)=>n+x.line_total,0);if(amount>0)sales.push({sale_id:o.tiktok_order_id,sale_date:o.create_time,source_status:o.order_status,logistics:o.shipping_type||'Sin clasificar',amount,currency:'MXN',items:its,detail:{buyer:o.buyer_nickname||''}});}
+      for(const o of eligible){
+        const its=im.get(o.tiktok_order_id)||[],itemsSubtotal=its.reduce((n,x)=>n+x.line_total,0);
+        const raw=o.raw_order||{},payment=raw.payment||raw.payment_info||{};
+        const subtotalValue=payment.sub_total??payment.subtotal;
+        const subtotal=subtotalValue!==undefined&&subtotalValue!==null&&subtotalValue!==''?Number(subtotalValue):itemsSubtotal;
+        const shipping=Number(payment.shipping_fee||0),taxes=Number(payment.tax??payment.taxes??0),retailDelivery=Number(payment.retail_delivery_fee||0);
+        const hasPlatformTotal=payment.total_amount!==undefined&&payment.total_amount!==null&&payment.total_amount!=='';
+        const amount=hasPlatformTotal?Number(payment.total_amount):subtotal+shipping+taxes+retailDelivery;
+        if(amount>0)sales.push({sale_id:o.tiktok_order_id,sale_date:o.create_time,source_status:o.order_status,logistics:o.shipping_type||'Sin clasificar',amount,currency:payment.currency||'MXN',items:its,detail:{buyer:o.buyer_nickname||'',subtotal,shipping_fee:shipping,taxes,retail_delivery_fee:retailDelivery,total_amount:amount,payment_breakdown_available:hasPlatformTotal||subtotalValue!==undefined}});
+      }
     }else if(marketplace==='mostrador'){
       const {data:counterRows,error:counterError}=await supa.from('counter_sales').select('id,folio,invoice_operation_folio,sale_date,total_amount,status,invoice_status,customer_name,notes,counter_sale_items(id,sku,product_name,quantity,unit_price,line_total)').eq('status','CONFIRMADA').eq('invoice_status','PENDIENTE').gte('sale_date',from+'T00:00:00').lt('sale_date',end+'T00:00:00').order('sale_date',{ascending:false});
       if(counterError)throw counterError;
