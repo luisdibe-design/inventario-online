@@ -493,10 +493,10 @@
 <section id="invoiceArchive" class="card hidden app-screen">
   <div class="screen-nav"><button type="button" class="ghost" onclick="tab('invoicing')">← Facturación de ventas</button></div>
   <h2>Facturas emitidas <span class="base-screen-label" data-base-label></span></h2>
-  <p class="muted">Historial de lotes confirmados y CFDI timbrados en Producción. Los archivos se descargan desde las ligas oficiales de Factura Digital. Las validaciones y timbres Sandbox no aparecen como facturas fiscales.</p>
+  <p class="muted">Historial de lotes, incluidos los cancelados, y CFDI timbrados en Producción. Las pruebas Sandbox se muestran por separado y nunca son facturas fiscales.</p>
   <div class="row" style="align-items:end;flex-wrap:wrap">
     <label>Marketplace<select id="invoiceArchiveMarketplace" onchange="loadInvoiceArchive()"><option value="">Todos</option><option value="amazon">Amazon</option><option value="mercadolibre">Mercado Libre</option><option value="tiktok">TikTok Shop</option><option value="mostrador">Ventas de mostrador</option><option value="servicios">Servicios de facturación</option></select></label>
-    <label>Estado<select id="invoiceArchiveStatus" onchange="loadInvoiceArchive()"><option value="">Todos</option><option value="TIMBRADO">Facturado / Timbrado</option><option value="PENDIENTE_TIMBRADO">Pendiente de timbrar</option></select></label>
+    <label>Estado<select id="invoiceArchiveStatus" onchange="loadInvoiceArchive()"><option value="">Todos</option><option value="TIMBRADO">Facturado / Timbrado</option><option value="PENDIENTE_TIMBRADO">Pendiente de timbrar</option><option value="CANCELADO">Cancelados / pruebas</option></select></label>
     <button type="button" id="invoiceArchiveRefresh" onclick="loadInvoiceArchive()">Actualizar historial</button>
     <button type="button" class="ghost" onclick="checkInvoiceProductionReady()">Verificar conexión de Producción</button>
   </div>
@@ -4205,7 +4205,7 @@ async function loadInvoiceArchive(){
  try{
   const marketplace=document.getElementById('invoiceArchiveMarketplace')?.value||'';
   const status=document.getElementById('invoiceArchiveStatus')?.value||'';
-  let query=supa.from('invoice_batches').select('id,marketplace,date_from,date_to,invoice_reference,sales_count,total_amount,status,cfdi_status,created_at,issued_at').neq('cfdi_status','CANCELADO').order('created_at',{ascending:false}).limit(500);
+  let query=supa.from('invoice_batches').select('id,marketplace,date_from,date_to,invoice_reference,sales_count,total_amount,status,cfdi_status,created_at,issued_at').order('created_at',{ascending:false}).limit(500);
   if(marketplace)query=query.eq('marketplace',marketplace);
   if(status)query=query.eq('cfdi_status',status);
   const [{data:batches,error},{data:stamps,error:stampError},{data:sandboxStamps,error:sandboxError}]=await Promise.all([
@@ -4214,9 +4214,9 @@ async function loadInvoiceArchive(){
    supa.from('invoice_batch_sandbox_stamps').select('id,batch_id,environment,stamp_status,provider_code,provider_message,uuid_cfdi,series,folio,stamped_at,pdf_url,xml_url').order('created_at',{ascending:false}).limit(500)
   ]);
   if(error)throw error;if(stampError)throw stampError;if(sandboxError)throw sandboxError;
-  const byBatch=new Map((stamps||[]).map(x=>[x.batch_id,x])),sandboxByBatch=new Map((sandboxStamps||[]).map(x=>[x.batch_id,x])),rows=batches||[];
-  const billed=rows.filter(b=>b.cfdi_status==='TIMBRADO').length,pending=rows.filter(b=>b.cfdi_status==='PENDIENTE_TIMBRADO').length;
-  if(metrics)metrics.innerHTML='<div class="card"><div class="muted">Lotes consultados</div><strong>'+rows.length+'</strong></div><div class="card"><div class="muted">Timbrados en Producción</div><strong>'+billed+'</strong></div><div class="card"><div class="muted">Pendientes de timbrar</div><strong>'+pending+'</strong></div>';
+  const byBatch=new Map(),sandboxByBatch=new Map();(stamps||[]).forEach(x=>{if(!byBatch.has(x.batch_id))byBatch.set(x.batch_id,x);});(sandboxStamps||[]).forEach(x=>{if(!sandboxByBatch.has(x.batch_id))sandboxByBatch.set(x.batch_id,x);});const rows=batches||[];
+  const billed=rows.filter(b=>b.cfdi_status==='TIMBRADO').length,pending=rows.filter(b=>b.cfdi_status==='PENDIENTE_TIMBRADO').length,canceled=rows.filter(b=>b.cfdi_status==='CANCELADO').length;
+  if(metrics)metrics.innerHTML='<div class="card"><div class="muted">Lotes consultados</div><strong>'+rows.length+'</strong></div><div class="card"><div class="muted">Timbrados en Producción</div><strong>'+billed+'</strong></div><div class="card"><div class="muted">Pendientes de timbrar</div><strong>'+pending+'</strong></div><div class="card"><div class="muted">Lotes cancelados / pruebas</div><strong>'+canceled+'</strong></div>';
   if(!rows.length){out.innerHTML='<p class="muted">No hay lotes confirmados con estos filtros.</p>';if(msg)msg.textContent='Consulta terminada.';return;}
   const labels={amazon:'Amazon',mercadolibre:'Mercado Libre',tiktok:'TikTok Shop',mostrador:'Ventas de mostrador',servicios:'Servicios de facturación'};
   out.innerHTML='<table class="table"><thead><tr><th>Confirmación</th><th>Marketplace</th><th>Periodo</th><th>Ventas</th><th>Total</th><th>Estado fiscal</th><th>UUID / Folio</th><th>Archivos de Producción</th><th>Archivos Sandbox (sin validez fiscal)</th><th>Acciones</th></tr></thead><tbody>'+rows.map(b=>{
@@ -4231,7 +4231,7 @@ async function loadInvoiceArchive(){
     ? '<strong>PRUEBA · SIN VALIDEZ FISCAL</strong><br>UUID '+escapeMLHtml(sb.uuid_cfdi||'—')+'<br><button type="button" class="ghost" onclick="downloadInvoiceSandboxXml(\''+sb.id+'\')">Descargar XML de prueba</button>'+(sb.pdf_url&&sb.pdf_url.startsWith('https://sandbox-app.facturadigital.com.mx/')?'<br><button type="button" class="ghost" onclick="openInvoiceSandboxPdf(\''+sb.id+'\')">Abrir PDF de prueba</button>':'')
     : 'Sin timbre Sandbox guardado';
    const cancelAction=b.cfdi_status==='PENDIENTE_TIMBRADO'?'<button type="button" class="danger" onclick="cancelInvoiceBatchFromArchive(\''+b.id+'\')">Cancelar lote</button>':'—';
-   return '<tr><td>'+escapeMLHtml(formatReportDate(b.created_at))+'</td><td>'+escapeMLHtml(labels[b.marketplace]||b.marketplace||'—')+'</td><td>'+escapeMLHtml(b.date_from||'—')+' a '+escapeMLHtml(b.date_to||'—')+'</td><td>'+Number(b.sales_count||0)+'</td><td>'+invoiceMoney(b.total_amount||0)+'</td><td>'+(isStamped?'<strong>FACTURADO · PRODUCCIÓN</strong>':escapeMLHtml(b.cfdi_status==='TIMBRADO'?'TIMBRADO · REVISAR ARCHIVOS':'PENDIENTE DE TIMBRAR'))+'</td><td>'+escapeMLHtml(st?.uuid_cfdi||'—')+(st?.series||st?.folio?'<br>Serie '+escapeMLHtml(st.series||'—')+' · Folio '+escapeMLHtml(st.folio||'—'):'')+'</td><td>'+productionFiles+'</td><td>'+sandboxFiles+'</td><td>'+cancelAction+'</td></tr>';
+   return '<tr><td>'+escapeMLHtml(formatReportDate(b.created_at))+'</td><td>'+escapeMLHtml(labels[b.marketplace]||b.marketplace||'—')+'</td><td>'+escapeMLHtml(b.date_from||'—')+' a '+escapeMLHtml(b.date_to||'—')+'</td><td>'+Number(b.sales_count||0)+'</td><td>'+invoiceMoney(b.total_amount||0)+'</td><td>'+(isStamped?'<strong>FACTURADO · PRODUCCIÓN</strong>':b.cfdi_status==='CANCELADO'?'<strong>LOTE CANCELADO · NO ES FACTURA VIGENTE</strong>':escapeMLHtml(b.cfdi_status==='TIMBRADO'?'TIMBRADO · REVISAR ARCHIVOS':'PENDIENTE DE TIMBRAR'))+'</td><td>'+escapeMLHtml(st?.uuid_cfdi||'—')+(st?.series||st?.folio?'<br>Serie '+escapeMLHtml(st.series||'—')+' · Folio '+escapeMLHtml(st.folio||'—'):'')+'</td><td>'+productionFiles+'</td><td>'+sandboxFiles+'</td><td>'+cancelAction+'</td></tr>';
   }).join('')+'</tbody></table><p class="muted">Los archivos de Producción son CFDI fiscales. Los archivos Sandbox se muestran por separado y están marcados como pruebas sin validez fiscal.</p>';
   if(msg)msg.textContent='Consulta terminada. '+rows.length+' lote(s) encontrados.';
  }catch(e){console.error('LOAD INVOICE ARCHIVE',e);if(msg)msg.textContent='No se pudo consultar el historial: '+(e?.message||e);out.innerHTML='<p class="muted">Error al cargar facturas emitidas.</p>';}
@@ -4272,12 +4272,13 @@ async function loadInvoiceBatchHistory(){
     (validations||[]).forEach(v=>{if(!latest.has(v.batch_id))latest.set(v.batch_id,v);});
     (stamps||[]).forEach(v=>{if(!stampMap.has(v.batch_id))stampMap.set(v.batch_id,v);});
     const errorMsg=document.getElementById('invoiceSandboxValidationMsg');
-    const rejected=(stamps||[]).find(x=>x.stamp_status==='ERROR'&&x.provider_message);
-    const stamped=(stamps||[]).find(x=>x.stamp_status==='STAMPED'&&x.uuid_cfdi);
-    if(errorMsg&&rejected){
-      errorMsg.textContent='FACTURA DIGITAL RECHAZÓ EL TIMBRADO · Código '+(rejected.provider_code||'—')+' · '+rejected.provider_message+' · No se generó un timbre confirmado. Corrige el dato indicado antes de volver a intentar.';
-    }else if(errorMsg&&stamped){
-      errorMsg.textContent='TIMBRADO SANDBOX CORRECTO · UUID '+stamped.uuid_cfdi+' · Serie '+(stamped.series||'TEST')+' · Folio '+(stamped.folio||'1')+'. SIN VALIDEZ FISCAL. El lote continúa pendiente para producción.';
+    if(errorMsg)errorMsg.textContent='';
+    const relevantBatchIds=new Set((data||[]).map(b=>b.id));
+    const latestStamp=(stamps||[]).find(x=>relevantBatchIds.has(x.batch_id));
+    if(errorMsg&&latestStamp?.stamp_status==='ERROR'&&latestStamp.provider_message){
+      errorMsg.textContent='FACTURA DIGITAL RECHAZÓ EL TIMBRADO · Código '+(latestStamp.provider_code||'—')+' · '+latestStamp.provider_message+' · No se generó un timbre confirmado. Corrige el dato indicado antes de volver a intentar.';
+    }else if(errorMsg&&latestStamp?.stamp_status==='STAMPED'&&latestStamp.uuid_cfdi){
+      errorMsg.textContent='TIMBRADO SANDBOX CORRECTO · UUID '+latestStamp.uuid_cfdi+' · Serie '+(latestStamp.series||'TEST')+' · Folio '+(latestStamp.folio||'1')+'. SIN VALIDEZ FISCAL. El lote continúa pendiente para producción.';
     }
     out.innerHTML=!data?.length?'<p class="muted">Todavía no hay lotes confirmados.</p>':'<table class="table"><thead><tr><th>Fecha de confirmación</th><th>Marketplace</th><th>Periodo</th><th>Ventas</th><th>Total</th><th>Folio factura</th><th>Estado</th><th>Validación XML</th><th>Archivo / Prueba</th></tr></thead><tbody>'+data.map(b=>{
       const v=latest.get(b.id),st=stampMap.get(b.id),m=v?.xml_metadata||{},em=m.emisor||{},re=m.receptor||{};
