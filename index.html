@@ -3973,11 +3973,7 @@ async function validateInvoiceBatchWithSandbox(batchId,button){
 async function stampInvoiceBatchSandbox(batchId,button){
   const msg=document.getElementById('invoiceSandboxValidationMsg');
   if(!batchId||button?.disabled)return;
-  const approved=confirm('CONFIRMACIÓN DE TIMBRADO DE PRUEBA\
-\
-Se enviará el lote a Factura Digital SANDBOX SIN OmitirTimbrado. Se consumirá 1 crédito ficticio de tus 10 timbres de prueba. El CFDI NO tendrá validez fiscal. El lote seguirá PENDIENTE DE TIMBRADO para producción.\
-\
-¿Autorizas consumir 1 timbre Sandbox para este lote?');
+  const approved=confirm('CONFIRMACIÓN DE TIMBRADO DE PRUEBA\\n\\nPrimero Inventario Online consultará Factura Digital para comprobar si este lote ya fue timbrado. Si encuentra el CFDI existente, recuperará automáticamente UUID, XML y PDF SIN generar otro ni consumir crédito. Solo si no existe un CFDI coincidente enviará una nueva solicitud y consumirá 1 crédito ficticio Sandbox.\\n\\nEl CFDI Sandbox NO tiene validez fiscal y el lote seguirá PENDIENTE DE TIMBRADO para producción.\\n\\n¿Continuar con la comprobación y, solo si hace falta, el timbrado?');
   if(!approved)return;
   const oldText=button?.textContent;if(button){button.disabled=true;button.textContent='Timbrando prueba…';}
   if(msg)msg.textContent='Enviando una única solicitud de timbrado de prueba. No cierres esta pantalla ni repitas la operación…';
