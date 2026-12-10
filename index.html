@@ -495,11 +495,13 @@
   <div class="screen-nav"><button type="button" class="ghost" onclick="tab('invoicing')">← Facturación de ventas</button></div>
   <h2>Facturas emitidas <span class="base-screen-label" data-base-label></span></h2>
   <p class="muted">Historial de lotes confirmados y CFDI timbrados en Producción. Los archivos se descargan desde las ligas oficiales de Factura Digital. Las validaciones y timbres Sandbox no aparecen como facturas fiscales.</p>
-  <div class="row" style="align-items:end">
+  <div class="row" style="align-items:end;flex-wrap:wrap">
     <label>Marketplace<select id="invoiceArchiveMarketplace" onchange="loadInvoiceArchive()"><option value="">Todos</option><option value="amazon">Amazon</option><option value="mercadolibre">Mercado Libre</option><option value="tiktok">TikTok Shop</option><option value="mostrador">Ventas de mostrador</option><option value="servicios">Servicios de facturación</option></select></label>
     <label>Estado<select id="invoiceArchiveStatus" onchange="loadInvoiceArchive()"><option value="">Todos</option><option value="TIMBRADO">Facturado / Timbrado</option><option value="PENDIENTE_TIMBRADO">Pendiente de timbrar</option></select></label>
     <button type="button" id="invoiceArchiveRefresh" onclick="loadInvoiceArchive()">Actualizar historial</button>
+    <button type="button" class="ghost" onclick="checkInvoiceProductionReady()">Verificar conexión de Producción</button>
   </div>
+  <div id="invoiceProductionPreflightMsg" class="status" role="status"></div>
   <div id="invoiceArchiveStatusMsg" class="status" role="status"></div>
   <div id="invoiceArchiveMetrics" class="grid" style="grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:9px;margin-top:10px"></div>
   <div id="invoiceArchiveRows" style="overflow:auto;margin-top:10px"></div>
@@ -4010,6 +4012,19 @@ async function openInvoiceSandboxPdf(stampId){
   if(error||!data?.pdf_url){alert('No se encontró la liga del PDF timbrado. '+(error?.message||''));return;}
   window.open(data.pdf_url,'_blank','noopener');
 }
+async function checkInvoiceProductionReady(){
+ const msg=document.getElementById('invoiceProductionPreflightMsg');
+ if(msg)msg.textContent='Verificando llave y saldo de Factura Digital Producción. No se emitirá ningún CFDI…';
+ try{
+  const {data,error}=await supa.functions.invoke('facturadigital-production-preflight',{body:{}});
+  if(error)throw new Error(error.message||'No se pudo consultar la función de verificación.');
+  if(!data?.ok||!data?.ready)throw new Error(data?.error||data?.message||'Factura Digital no confirmó la conexión de Producción.');
+  if(msg)msg.textContent='PRODUCCIÓN CONECTADA · Llave válida · Saldo disponible: '+data.balance+' folio(s). Esta comprobación fue de solo lectura; no timbró ni consumió folios.';
+ }catch(e){
+  console.error('INVOICE PRODUCTION PREFLIGHT',e);
+  if(msg)msg.textContent='PRODUCCIÓN NO LISTA: '+(e?.message||String(e))+'. No se intentó emitir ningún CFDI.';
+ }
+}
 async function loadInvoiceArchive(){
  const out=document.getElementById('invoiceArchiveRows'),msg=document.getElementById('invoiceArchiveStatusMsg'),metrics=document.getElementById('invoiceArchiveMetrics');
  if(!out)return;
@@ -4020,27 +4035,31 @@ async function loadInvoiceArchive(){
   let query=supa.from('invoice_batches').select('id,marketplace,date_from,date_to,invoice_reference,sales_count,total_amount,status,cfdi_status,created_at,issued_at').neq('cfdi_status','CANCELADO').order('created_at',{ascending:false}).limit(500);
   if(marketplace)query=query.eq('marketplace',marketplace);
   if(status)query=query.eq('cfdi_status',status);
-  const [{data:batches,error},{data:stamps,error:stampError}]=await Promise.all([
+  const [{data:batches,error},{data:stamps,error:stampError},{data:sandboxStamps,error:sandboxError}]=await Promise.all([
    query,
-   supa.from('invoice_batch_production_stamps').select('id,batch_id,stamp_status,provider_code,provider_message,uuid_cfdi,series,folio,stamped_at,pdf_url,xml_url').order('created_at',{ascending:false}).limit(500)
+   supa.from('invoice_batch_production_stamps').select('id,batch_id,stamp_status,provider_code,provider_message,uuid_cfdi,series,folio,stamped_at,pdf_url,xml_url').order('created_at',{ascending:false}).limit(500),
+   supa.from('invoice_batch_sandbox_stamps').select('id,batch_id,environment,stamp_status,provider_code,provider_message,uuid_cfdi,series,folio,stamped_at,pdf_url,xml_url').order('created_at',{ascending:false}).limit(500)
   ]);
-  if(error)throw error;if(stampError)throw stampError;
-  const byBatch=new Map((stamps||[]).map(x=>[x.batch_id,x])),rows=batches||[];
+  if(error)throw error;if(stampError)throw stampError;if(sandboxError)throw sandboxError;
+  const byBatch=new Map((stamps||[]).map(x=>[x.batch_id,x])),sandboxByBatch=new Map((sandboxStamps||[]).map(x=>[x.batch_id,x])),rows=batches||[];
   const billed=rows.filter(b=>b.cfdi_status==='TIMBRADO').length,pending=rows.filter(b=>b.cfdi_status==='PENDIENTE_TIMBRADO').length;
   if(metrics)metrics.innerHTML='<div class="card"><div class="muted">Lotes consultados</div><strong>'+rows.length+'</strong></div><div class="card"><div class="muted">Timbrados en Producción</div><strong>'+billed+'</strong></div><div class="card"><div class="muted">Pendientes de timbrar</div><strong>'+pending+'</strong></div>';
   if(!rows.length){out.innerHTML='<p class="muted">No hay lotes confirmados con estos filtros.</p>';if(msg)msg.textContent='Consulta terminada.';return;}
   const labels={amazon:'Amazon',mercadolibre:'Mercado Libre',tiktok:'TikTok Shop',mostrador:'Ventas de mostrador',servicios:'Servicios de facturación'};
-  out.innerHTML='<table class="table"><thead><tr><th>Confirmación</th><th>Marketplace</th><th>Periodo</th><th>Ventas</th><th>Total</th><th>Estado fiscal</th><th>UUID / Folio</th><th>Archivos Factura Digital</th><th>Acciones</th></tr></thead><tbody>'+rows.map(b=>{
-   const st=byBatch.get(b.id),isStamped=b.cfdi_status==='TIMBRADO'&&st?.stamp_status==='STAMPED';
+  out.innerHTML='<table class="table"><thead><tr><th>Confirmación</th><th>Marketplace</th><th>Periodo</th><th>Ventas</th><th>Total</th><th>Estado fiscal</th><th>UUID / Folio</th><th>Archivos de Producción</th><th>Archivos Sandbox (sin validez fiscal)</th><th>Acciones</th></tr></thead><tbody>'+rows.map(b=>{
+   const st=byBatch.get(b.id),sb=sandboxByBatch.get(b.id),isStamped=b.cfdi_status==='TIMBRADO'&&st?.stamp_status==='STAMPED';
    const pdfOk=st?.pdf_url&&st.pdf_url.startsWith('https://app.facturadigital.com.mx/');
    const xmlOk=st?.xml_url&&st.xml_url.startsWith('https://app.facturadigital.com.mx/');
-   const files=isStamped
-    ? (pdfOk?'<a href="'+escapeMLHtml(st.pdf_url)+'" target="_blank" rel="noopener">Descargar PDF</a>':'PDF no disponible')
+   const productionFiles=isStamped
+    ? (pdfOk?'<a href="'+escapeMLHtml(st.pdf_url)+'" target="_blank" rel="noopener">Abrir / Descargar PDF</a>':'PDF no disponible')
       +' · '+(xmlOk?'<a href="'+escapeMLHtml(st.xml_url)+'" target="_blank" rel="noopener">Descargar XML</a>':'<button type="button" class="ghost" onclick="downloadInvoiceProductionXml(\''+st.id+'\')">Descargar XML guardado</button>')
-    : (b.cfdi_status==='TIMBRADO'?'Timbrado reportado, falta asociar archivos de Factura Digital':'Aún no timbrado en Producción');
+    : (b.cfdi_status==='TIMBRADO'?'Timbrado reportado; falta asociar archivos':'Aún no timbrado en Producción');
+   const sandboxFiles=sb?.stamp_status==='STAMPED'
+    ? '<strong>PRUEBA · SIN VALIDEZ FISCAL</strong><br>UUID '+escapeMLHtml(sb.uuid_cfdi||'—')+'<br><button type="button" class="ghost" onclick="downloadInvoiceSandboxXml(\''+sb.id+'\')">Descargar XML de prueba</button>'+(sb.pdf_url&&sb.pdf_url.startsWith('https://sandbox-app.facturadigital.com.mx/')?'<br><button type="button" class="ghost" onclick="openInvoiceSandboxPdf(\''+sb.id+'\')">Abrir PDF de prueba</button>':'')
+    : 'Sin timbre Sandbox guardado';
    const cancelAction=b.cfdi_status==='PENDIENTE_TIMBRADO'?'<button type="button" class="danger" onclick="cancelInvoiceBatchFromArchive(\''+b.id+'\')">Cancelar lote</button>':'—';
-   return '<tr><td>'+escapeMLHtml(formatReportDate(b.created_at))+'</td><td>'+escapeMLHtml(labels[b.marketplace]||b.marketplace||'—')+'</td><td>'+escapeMLHtml(b.date_from||'—')+' a '+escapeMLHtml(b.date_to||'—')+'</td><td>'+Number(b.sales_count||0)+'</td><td>'+invoiceMoney(b.total_amount||0)+'</td><td>'+(isStamped?'<strong>FACTURADO · PRODUCCIÓN</strong>':escapeMLHtml(b.cfdi_status==='TIMBRADO'?'TIMBRADO · REVISAR ARCHIVOS':'PENDIENTE DE TIMBRAR'))+'</td><td>'+escapeMLHtml(st?.uuid_cfdi||'—')+(st?.series||st?.folio?'<br>Serie '+escapeMLHtml(st.series||'—')+' · Folio '+escapeMLHtml(st.folio||'—'):'')+'</td><td>'+files+'</td><td>'+cancelAction+'</td></tr>';
-  }).join('')+'</tbody></table><p class="muted">Solo se consideran documentos guardados como PRODUCTION en Inventario Online. Sandbox se excluye para evitar confundir pruebas con CFDI fiscales.</p>';
+   return '<tr><td>'+escapeMLHtml(formatReportDate(b.created_at))+'</td><td>'+escapeMLHtml(labels[b.marketplace]||b.marketplace||'—')+'</td><td>'+escapeMLHtml(b.date_from||'—')+' a '+escapeMLHtml(b.date_to||'—')+'</td><td>'+Number(b.sales_count||0)+'</td><td>'+invoiceMoney(b.total_amount||0)+'</td><td>'+(isStamped?'<strong>FACTURADO · PRODUCCIÓN</strong>':escapeMLHtml(b.cfdi_status==='TIMBRADO'?'TIMBRADO · REVISAR ARCHIVOS':'PENDIENTE DE TIMBRAR'))+'</td><td>'+escapeMLHtml(st?.uuid_cfdi||'—')+(st?.series||st?.folio?'<br>Serie '+escapeMLHtml(st.series||'—')+' · Folio '+escapeMLHtml(st.folio||'—'):'')+'</td><td>'+productionFiles+'</td><td>'+sandboxFiles+'</td><td>'+cancelAction+'</td></tr>';
+  }).join('')+'</tbody></table><p class="muted">Los archivos de Producción son CFDI fiscales. Los archivos Sandbox se muestran por separado y están marcados como pruebas sin validez fiscal.</p>';
   if(msg)msg.textContent='Consulta terminada. '+rows.length+' lote(s) encontrados.';
  }catch(e){console.error('LOAD INVOICE ARCHIVE',e);if(msg)msg.textContent='No se pudo consultar el historial: '+(e?.message||e);out.innerHTML='<p class="muted">Error al cargar facturas emitidas.</p>';}
 }
