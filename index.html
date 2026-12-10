@@ -171,7 +171,7 @@
 <div class="row" style="align-items:center"><button type="button" id="mlSyncWorkerPreviewBtn" onclick="previewInventorySyncWorker()">Ejecutar simulación controlada</button><button type="button" id="mlSyncWorkerApplyBtn" onclick="applyInventorySyncWorkerSingle()">Procesar prueba real del SKU seleccionado</button><span id="mlSyncWorkerStatus" class="muted" role="status"></span></div>
 <div id="mlSyncWorkerResults" style="margin-top:10px;overflow-x:auto"></div>
 </details>
-<div class="tabs dashboard-tabs"><button data-role-tab="products" onclick="tab('products')">Productos</button><button data-role-tab="move" onclick="tab('move')">Movimientos</button><button data-role-tab="suppliers" onclick="tab('suppliers')">Proveedores/Clientes</button><button data-role-tab="reports" onclick="tab('reports')">Reportes</button><button data-role-tab="invoicing" onclick="openInvoicingScreen()">Facturación de ventas</button><button data-role-tab="returns" onclick="tab('returns')">Devoluciones</button><button data-role-tab="mlListings" onclick="tab('mlListings')">Publicaciones ML</button><button data-role-tab="cancellations" onclick="tab('cancellations')">Cancelaciones</button><button data-role-tab="kits" onclick="tab('kits')">Kits virtuales</button><button data-role-tab="fullInbound" onclick="tab('fullInbound')">Consulta de envío Full entrante</button><button data-role-tab="amazonMappings" onclick="tab('amazonMappings')">Asociaciones Amazon</button><button data-role-tab="amazonAlerts" onclick="tab('amazonAlerts')">Alertas pedidos Amazon</button></div>
+<div class="tabs dashboard-tabs"><button data-role-tab="products" onclick="tab('products')">Productos</button><button data-role-tab="move" onclick="tab('move')">Movimientos</button><button data-role-tab="suppliers" onclick="tab('suppliers')">Proveedores/Clientes</button><button data-role-tab="reports" onclick="tab('reports')">Reportes</button><button type="button" data-role-tab="invoicing" onclick="event.preventDefault();event.stopPropagation();forceOpenInvoiceScreen()">Facturación de ventas</button><button data-role-tab="returns" onclick="tab('returns')">Devoluciones</button><button data-role-tab="mlListings" onclick="tab('mlListings')">Publicaciones ML</button><button data-role-tab="cancellations" onclick="tab('cancellations')">Cancelaciones</button><button data-role-tab="kits" onclick="tab('kits')">Kits virtuales</button><button data-role-tab="fullInbound" onclick="tab('fullInbound')">Consulta de envío Full entrante</button><button data-role-tab="amazonMappings" onclick="tab('amazonMappings')">Asociaciones Amazon</button><button data-role-tab="amazonAlerts" onclick="tab('amazonAlerts')">Alertas pedidos Amazon</button></div>
 </div></section>
 <section id="amazonMappings" class="card hidden app-screen">
 <div class="screen-nav"><button type="button" class="ghost" onclick="tab('dashboard')">← Dashboard</button></div>
@@ -1051,9 +1051,25 @@ document.addEventListener('DOMContentLoaded',()=>{
   if(to&&!to.value)to.value=invoiceLocalDate(now);
 });
 
-function openInvoicingScreen(){
-  try{tab('invoicing');}
-  catch(e){console.error('OPEN_INVOICING_SCREEN',e);const msg=document.getElementById('invoiceSalesMsg');if(msg)msg.textContent='No se pudo abrir Facturación: '+(e?.message||e);}
+function openInvoicingScreen(){forceOpenInvoiceScreen();}
+function forceOpenInvoiceScreen(){
+  const ids=['dashboard','amazonMappings','amazonAlerts','cancellations','fullInbound','products','move','suppliers','kits','mlListings','users','reports','invoicing','invoiceArchive','returns'];
+  ids.forEach(id=>{
+    const el=document.getElementById(id);if(!el)return;
+    const active=id==='invoicing';
+    el.classList.toggle('hidden',!active);
+    el.style.setProperty('display',active?'block':'none','important');
+  });
+  if(window.dashboardTimer){clearInterval(window.dashboardTimer);window.dashboardTimer=null;}
+  try{localStorage.setItem('inventarioLastScreen','invoicing');sessionStorage.setItem('inventarioLastScreen','invoicing');history.replaceState(null,'','#invoicing');}catch(e){}
+  const from=document.getElementById('invoiceFrom'),to=document.getElementById('invoiceTo');
+  const now=new Date(),first=new Date(now.getFullYear(),now.getMonth(),1);
+  if(from&&!from.value)from.value=invoiceLocalDate(first);
+  if(to&&!to.value)to.value=invoiceLocalDate(now);
+  const msg=document.getElementById('invoiceSalesMsg');
+  if(msg)msg.textContent='Abriendo Facturación de ventas…';
+  try{toggleCounterSalesPanel();loadInvoiceSales();}
+  catch(e){console.error('FORCE_OPEN_INVOICE_SCREEN',e);if(msg)msg.textContent='La pantalla abrió, pero ocurrió un error al cargar las ventas: '+(e?.message||e);}
 }
 function tab(id){
   if(!canTab(id))return;
