@@ -4182,8 +4182,11 @@ async function loadInvoiceBatchHistory(){
     (stamps||[]).forEach(v=>{if(!stampMap.has(v.batch_id))stampMap.set(v.batch_id,v);});
     const errorMsg=document.getElementById('invoiceSandboxValidationMsg');
     const rejected=(stamps||[]).find(x=>x.stamp_status==='ERROR'&&x.provider_message);
+    const stamped=(stamps||[]).find(x=>x.stamp_status==='STAMPED'&&x.uuid_cfdi);
     if(errorMsg&&rejected){
       errorMsg.textContent='FACTURA DIGITAL RECHAZÓ EL TIMBRADO · Código '+(rejected.provider_code||'—')+' · '+rejected.provider_message+' · No se generó un timbre confirmado. Corrige el dato indicado antes de volver a intentar.';
+    }else if(errorMsg&&stamped){
+      errorMsg.textContent='TIMBRADO SANDBOX CORRECTO · UUID '+stamped.uuid_cfdi+' · Serie '+(stamped.series||'TEST')+' · Folio '+(stamped.folio||'1')+'. SIN VALIDEZ FISCAL. El lote continúa pendiente para producción.';
     }
     out.innerHTML=!data?.length?'<p class="muted">Todavía no hay lotes confirmados.</p>':'<table class="table"><thead><tr><th>Fecha de confirmación</th><th>Marketplace</th><th>Periodo</th><th>Ventas</th><th>Total</th><th>Folio factura</th><th>Estado</th><th>Validación XML</th><th>Archivo / Prueba</th></tr></thead><tbody>'+data.map(b=>{
       const v=latest.get(b.id),st=stampMap.get(b.id),m=v?.xml_metadata||{},em=m.emisor||{},re=m.receptor||{};
@@ -4191,7 +4194,7 @@ async function loadInvoiceBatchHistory(){
       const details=v?.validation_status==='VALIDATED'?'XML '+(v.xml_bytes||0)+' bytes · Emisor '+escapeMLHtml(em.rfc||'—')+' · Receptor '+escapeMLHtml(re.rfc||'—')+' · Total '+escapeMLHtml(m.total||'—')+' · '+(m.conceptos_count||0)+' conceptos':'';
       let files='';
       if(st?.stamp_status==='STAMPED'){
-        files='<strong>TIMBRADO SANDBOX</strong><br>UUID '+escapeMLHtml(st.uuid_cfdi||'—')+'<br><button type="button" class="ghost" onclick="downloadInvoiceSandboxXml(\''+st.id+'\')">Descargar XML timbrado</button>'+(st.pdf_url?'<br><button type="button" class="ghost" onclick="openInvoiceSandboxPdf(\''+st.id+'\')">Abrir PDF timbrado</button>':'')+(st.xml_url?'<br><a href="'+escapeMLHtml(st.xml_url)+'" target="_blank" rel="noopener">Abrir XML proveedor</a>':'');
+        files=<button type="button" class="ghost" onclick="downloadInvoiceSandboxXml(\''+st.id+'\')">Descargar XML timbrado</button>'+(st.pdf_url?'<br><button type="button" class="ghost" onclick="openInvoiceSandboxPdf(\''+st.id+'\')">Abrir PDF timbrado</button>':'')+(st.xml_url?'<br><a href="'+escapeMLHtml(st.xml_url)+'" target="_blank" rel="noopener">Abrir XML proveedor</a>':'');
       }else if(st?.stamp_status==='UNCERTAIN'){
         files='<strong>ESTADO POR VERIFICAR</strong><br>No reintentar hasta comprobar UUID en Factura Digital';
       }else if(st?.stamp_status==='ERROR' && String(st.provider_code)==='400'){
