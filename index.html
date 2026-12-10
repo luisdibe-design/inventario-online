@@ -478,7 +478,7 @@
           <input id="invoiceIndividualProductSearch" type="search" placeholder="Ej. herramienta, bicicleta, pintura o 41116401" autocomplete="off" oninput="searchInvoiceSatProducts(this.value)" style="width:100%">
           <div id="invoiceIndividualProductResults" class="editbox" style="display:none;max-height:230px;overflow:auto;margin-top:7px"></div>
           <p id="invoiceIndividualProductSelected" class="muted">No has seleccionado una clave del catálogo.</p>
-          <input id="invoiceIndividualProductKey" type="hidden" value="01010101">
+          <input id="invoiceIndividualProductKey" type="hidden" value="">
         </div>
       </div>
       <label style="display:block;margin:12px 0">Folio interno / referencia (opcional)<input id="invoiceReference" placeholder="Referencia de control"></label>
@@ -3914,7 +3914,7 @@ function invoiceFiscalData(){
   const global=window.invoiceType==='global'||(combined&&hasPeriod);
   const type=combined?(global?(kind==='service'?'service':'global'):'individual'):(window.invoiceType||'global');
   const service=kind==='service'&&(combined||type==='service');
-  const d={invoice_type:type,concept_kind:service?'service':'product',issued_at:new Date(v('invoiceIssuedAt')).toISOString(),issuer_rfc:v('invoiceIssuerRfc').toUpperCase(),issuer_name:v('invoiceIssuerName').toUpperCase(),issuer_regime:v('invoiceIssuerRegime'),issuer_zip:v('invoiceIssuerZip'),payment_method:v('invoicePaymentMethod'),payment_form:v('invoicePaymentForm'),payment_terms:v('invoicePaymentTerms'),payment_reference:v('invoicePaymentReference'),bank:v('invoiceBank'),concept_description:service?'Servicios de facturación':(global?'Venta':(v('invoiceConceptDescription')||'Venta')),concept_product_service_key:service?'84111506':global?'01010101':(v('invoiceIndividualProductKey')||'01010101'),service_base_amount:service?Number(v('invoiceServiceBaseAmount')||0):null,periodicity:global?v('invoicePeriodicity'):null,months:global?v('invoiceMonths'):null,year:global?v('invoiceYear'):null,cfdi_type:'I'};
+  const d={invoice_type:type,concept_kind:service?'service':'product',issued_at:new Date(v('invoiceIssuedAt')).toISOString(),issuer_rfc:v('invoiceIssuerRfc').toUpperCase(),issuer_name:v('invoiceIssuerName').toUpperCase(),issuer_regime:v('invoiceIssuerRegime'),issuer_zip:v('invoiceIssuerZip'),payment_method:v('invoicePaymentMethod'),payment_form:v('invoicePaymentForm'),payment_terms:v('invoicePaymentTerms'),payment_reference:v('invoicePaymentReference'),bank:v('invoiceBank'),concept_description:service?'Servicios de facturación':(global?'Venta':(v('invoiceConceptDescription')||'Venta')),concept_product_service_key:service?'84111506':global?'01010101':v('invoiceIndividualProductKey'),service_base_amount:service?Number(v('invoiceServiceBaseAmount')||0):null,periodicity:global?v('invoicePeriodicity'):null,months:global?v('invoiceMonths'):null,year:global?v('invoiceYear'):null,cfdi_type:'I'};
   if(global)Object.assign(d,{receiver_rfc:'XAXX010101000',receiver_name:'PUBLICO EN GENERAL',receiver_regime:'616',receiver_zip:v('invoiceReceiverZip')||v('invoiceIssuerZip'),cfdi_use:'S01'});
   else Object.assign(d,{receiver_rfc:v('invoiceIndividualRfc').toUpperCase(),receiver_name:v('invoiceIndividualName').toUpperCase(),receiver_regime:v('invoiceIndividualRegime'),receiver_zip:v('invoiceIndividualZip'),cfdi_use:v('invoiceIndividualUse'),receiver_email:v('invoiceIndividualEmail')});
   return d;
