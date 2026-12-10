@@ -3684,11 +3684,12 @@ function setInvoiceType(type){
   document.getElementById('invoiceTypeCombinedBtn')?.classList.toggle('ghost',!combined);
   const market=document.getElementById('invoiceMarketplace');
   const marketplaceRow=market?.closest('.row');
-  if(marketplaceRow)marketplaceRow.classList.toggle('hidden',!global);
+  if(marketplaceRow)marketplaceRow.classList.toggle('hidden',combined&&document.getElementById('invoiceConceptKind')?.value==='service');
   const service=combined&&document.getElementById('invoiceConceptKind')?.value==='service';
   document.getElementById('counterSalesPanel')?.classList.toggle('hidden',!global||market?.value!=='mostrador');
   ['invoiceSalesMsg','invoiceSalesMetrics','invoiceSalesTable'].forEach(id=>document.getElementById(id)?.classList.toggle('hidden',service||!global));
-  document.getElementById('invoiceSelectAll')?.closest('.row')?.classList.toggle('hidden',service||!global);
+  document.getElementById('invoiceSelectAll')?.parentElement?.classList.toggle('hidden',service);
+  document.querySelector('button[onclick="openInvoiceBulkSelect()"]')?.classList.toggle('hidden',service);
   document.getElementById('invoicePrepareBtn')?.classList.toggle('hidden',!global&&!combined);
   if(combined&&market?.value==='servicios'){market.value=window.invoicePreviousMarketplace||'amazon';}
   if(global&&market?.value==='servicios'){market.value=window.invoicePreviousMarketplace||'amazon';}
@@ -3711,7 +3712,9 @@ function updateInvoiceConceptMode(){
   document.getElementById('invoiceServiceAmountField')?.classList.toggle('hidden',!service);
   document.getElementById('counterSalesPanel')?.classList.toggle('hidden',service);
   ['invoiceSalesMsg','invoiceSalesMetrics','invoiceSalesTable'].forEach(id=>document.getElementById(id)?.classList.toggle('hidden',service));
-  document.getElementById('invoiceSelectAll')?.closest('.row')?.classList.toggle('hidden',service);
+  document.getElementById('invoiceSelectAll')?.parentElement?.classList.toggle('hidden',service);
+  document.querySelector('button[onclick="openInvoiceBulkSelect()"]')?.classList.toggle('hidden',service);
+  const marketplaceRow=market?.closest('.row');if(marketplaceRow)marketplaceRow.classList.toggle('hidden',service);
   if(service){if(market&&market.value!=='servicios')window.invoicePreviousMarketplace=market.value;}
   else if(market&&market.value==='servicios')market.value=window.invoicePreviousMarketplace||'amazon';
   setInvoiceProductKeyMode();
@@ -3859,7 +3862,7 @@ function prepareInvoiceBatch(){
   if(!combined)invoicePreparedSales=invoiceSalesCache.filter(s=>invoiceSelectedIds.has(s.sale_id));
   if(!invoicePreparedSales.length)return;
   const total=invoicePreparedSales.reduce((n,s)=>n+s.amount,0),platform=document.getElementById('invoiceMarketplace').value;
-  if(service)document.getElementById('invoiceSummaryMeta').textContent='Servicios de facturación · '+(invoicePeriodicity.value&&invoiceMonths.value?'Público en general (global)':'Receptor con datos fiscales');
+  if(service)document.getElementById('invoiceSummaryMeta').textContent='Servicios de facturación · '+(document.getElementById('invoicePeriodicity')?.value&&document.getElementById('invoiceMonths')?.value?'Público en general (global)':'Receptor con datos fiscales');
   else if(combined)document.getElementById('invoiceSummaryMeta').textContent='Venta / producto · '+invoicePreparedSales.length+' venta(s) seleccionadas';
   else if(platform==='mostrador')document.getElementById('invoiceSummaryMeta').textContent=`Ventas de mostrador · ${invoicePreparedSales.length} venta(s) seleccionadas`;
   else document.getElementById('invoiceSummaryMeta').textContent=`${({amazon:'Amazon',mercadolibre:'Mercado Libre',tiktok:'TikTok Shop'})[platform]} · ${invoicePreparedSales.length} pedido(s) seleccionados`;
@@ -3926,6 +3929,11 @@ function updateInvoiceRecipientMode(){
 
 function validateInvoiceFiscalData(){
   const d=invoiceFiscalData();
+  if(window.invoiceType==='combined'){
+    const p=document.getElementById('invoicePeriodicity')?.value||'',m=document.getElementById('invoiceMonths')?.value||'';
+    if(!!p!==!!m)return 'Para una factura global completa periodicidad y mes, o deja ambos vacíos para una factura normal.';
+    if(p&&m&&!document.getElementById('invoiceYear')?.value)return 'Captura el año para la Información Global.';
+  }
   if(!d.issued_at||isNaN(Date.parse(d.issued_at)))return 'Captura una fecha y hora de expedición válidas.';
   if(!d.issuer_rfc||!d.issuer_name||!d.issuer_regime||!/^\d{5}$/.test(d.issuer_zip))return 'Completa RFC, razón social, régimen fiscal y código postal del emisor.';
   if(!d.payment_method||!d.payment_form)return 'Completa método y forma de pago.';
@@ -3958,7 +3966,7 @@ function openInvoicePrintablePreview(){
   const subtotal=operations.reduce((n,s)=>n+s.base,0);
   const iva=operations.reduce((n,s)=>n+s.vat,0);
   const total=operations.reduce((n,s)=>n+s.gross,0);
-  const rows=operations.map(s=>'<tr><td>'+escapeMLHtml(d.invoice_type==='service'?'SERVICIO':marketplaceKey==='mostrador'?(s.operation_folio||s.sale_id):s.sale_id)+'</td><td>'+escapeMLHtml(formatReportDate(s.sale_date))+'</td><td>1</td><td>'+(d.invoice_type==='individual'?'H87 - Pieza':d.invoice_type==='service'?'E48 - Unidad de servicio':'ACT - Actividad')+'</td><td>'+escapeMLHtml(d.concept_product_service_key)+'</td><td>'+escapeMLHtml(d.concept_description)+'</td><td class="num">'+money6(s.base)+'</td><td class="num">'+money6(s.vat)+'</td><td class="num">'+money(s.gross)+'</td></tr>').join('');
+  const rows=operations.map(s=>'<tr><td>'+escapeMLHtml(d.invoice_type==='service'?'SERVICIO':marketplaceKey==='mostrador'?(s.operation_folio||s.sale_id):s.sale_id)+'</td><td>'+escapeMLHtml(formatReportDate(s.sale_date))+'</td><td>1</td><td>'+(d.concept_kind==='service'?'E48 - Unidad de servicio':d.invoice_type==='individual'?'H87 - Pieza':'ACT - Actividad')+'</td><td>'+escapeMLHtml(d.concept_product_service_key)+'</td><td>'+escapeMLHtml(d.concept_description)+'</td><td class="num">'+money6(s.base)+'</td><td class="num">'+money6(s.vat)+'</td><td class="num">'+money(s.gross)+'</td></tr>').join('');
   const w=window.open('','_blank');if(!w){document.getElementById('invoiceConfirmMsg').textContent='Permite ventanas emergentes para mostrar la vista previa.';return;}
   w.document.write('<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Vista previa factura</title><style>body{font:13px Arial,sans-serif;color:#222;margin:28px}h1,h2{margin:8px 0}table{border-collapse:collapse;width:100%;margin:12px 0}td,th{border:1px solid #bbb;padding:7px;text-align:left;vertical-align:top}.num{text-align:right;white-space:nowrap}.totals{margin:20px 0 20px auto;width:330px}.totals div{display:flex;justify-content:space-between;padding:5px;border-bottom:1px solid #ddd}.grand{font-size:19px;font-weight:bold}.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.muted{color:#555}.notice{border:1px solid #c99b45;background:#fff8e8;padding:10px;margin:14px 0}@media print{button{display:none}body{margin:12mm}table{font-size:10px}}</style></head><body><h1>FACTURA '+(d.invoice_type==='individual'?'INDIVIDUAL':d.invoice_type==='service'?'SERVICIOS DE FACTURACIÓN':'GLOBAL')+' · VISTA PREVIA</h1><p class="muted">Documento preliminar de control. No es CFDI timbrado ni sustituye el XML certificado.</p><div class="grid"><div><h2>EMISOR</h2><p>'+escapeMLHtml(d.issuer_rfc)+'<br>'+escapeMLHtml(d.issuer_name)+'<br>Régimen: '+escapeMLHtml(d.issuer_regime)+'<br>CP: '+escapeMLHtml(d.issuer_zip)+'</p></div><div><h2>RECEPTOR</h2><p>'+escapeMLHtml(d.receiver_rfc)+'<br>'+escapeMLHtml(d.receiver_name)+'<br>Régimen: '+escapeMLHtml(d.receiver_regime)+'<br>Uso CFDI: '+escapeMLHtml(d.cfdi_use)+'<br>CP: '+escapeMLHtml(d.receiver_zip)+'</p></div></div><h2>DATOS DEL COMPROBANTE</h2><p>Fecha/hora: '+escapeMLHtml(d.issued_at)+'<br>Tipo: I - Ingreso · Método: '+escapeMLHtml(d.payment_method)+' · Forma: '+escapeMLHtml(d.payment_form)+''+(d.invoice_type==='global'?'<br>Periodicidad: '+escapeMLHtml(d.periodicity)+' · Mes: '+escapeMLHtml(monthLabel)+' ('+escapeMLHtml(d.months)+') · Año: '+escapeMLHtml(d.year):'')+'<br>Origen: '+escapeMLHtml(platform||'Ventas mostrador')+'</p><h2>DETALLE DE OPERACIONES</h2><table><thead><tr><th>'+(d.invoice_type==='service'?'Concepto':document.getElementById('invoiceMarketplace').value==='mostrador'?'Folio de operación':'Folio de operación (pedido)')+'</th><th>Fecha</th><th>Cantidad</th><th>Unidad</th><th>Clave SAT</th><th>Descripción</th><th>Subtotal</th><th>IVA 16%</th><th>Total</th></tr></thead><tbody>'+rows+'</tbody></table><div class="totals"><div><span>Subtotal</span><strong>'+money(subtotal)+'</strong></div><div><span>IVA trasladado (16%)</span><strong>'+money(iva)+'</strong></div><div class="grand"><span>Total</span><strong>'+money(total)+' MXN</strong></div></div><p>Condiciones: '+escapeMLHtml(d.payment_terms)+' · Referencia: '+escapeMLHtml(d.payment_reference)+' · Banco: '+escapeMLHtml(d.bank)+'</p><button onclick="window.print()">Imprimir / Guardar PDF</button></body></html>');
   w.document.close();
