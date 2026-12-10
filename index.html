@@ -4180,6 +4180,11 @@ async function loadInvoiceBatchHistory(){
     const latest=new Map(),stampMap=new Map();
     (validations||[]).forEach(v=>{if(!latest.has(v.batch_id))latest.set(v.batch_id,v);});
     (stamps||[]).forEach(v=>{if(!stampMap.has(v.batch_id))stampMap.set(v.batch_id,v);});
+    const errorMsg=document.getElementById('invoiceSandboxValidationMsg');
+    const rejected=(stamps||[]).find(x=>x.stamp_status==='ERROR'&&x.provider_message);
+    if(errorMsg&&rejected){
+      errorMsg.textContent='FACTURA DIGITAL RECHAZÓ EL TIMBRADO · Código '+(rejected.provider_code||'—')+' · '+rejected.provider_message+' · No se generó un timbre confirmado. Corrige el dato indicado antes de volver a intentar.';
+    }
     out.innerHTML=!data?.length?'<p class="muted">Todavía no hay lotes confirmados.</p>':'<table class="table"><thead><tr><th>Fecha de confirmación</th><th>Marketplace</th><th>Periodo</th><th>Ventas</th><th>Total</th><th>Folio factura</th><th>Estado</th><th>Validación XML</th><th>Archivo / Prueba</th></tr></thead><tbody>'+data.map(b=>{
       const v=latest.get(b.id),st=stampMap.get(b.id),m=v?.xml_metadata||{},em=m.emisor||{},re=m.receptor||{};
       const validation=v?(v.validation_status==='VALIDATED'?'VALIDADO EN SANDBOX':'OBSERVACIONES · '+escapeMLHtml(v.provider_code||'')):'SIN VALIDAR';
@@ -4190,7 +4195,7 @@ async function loadInvoiceBatchHistory(){
       }else if(st?.stamp_status==='UNCERTAIN'){
         files='<strong>ESTADO POR VERIFICAR</strong><br>No reintentar hasta comprobar UUID en Factura Digital';
       }else if(st?.stamp_status==='ERROR' && String(st.provider_code)==='400'){
-        files='<strong>Intento anterior rechazado por validación fiscal (sin UUID)</strong><br>'+escapeMLHtml(st.provider_message||'')+'<br><button type="button" class="ghost" onclick="validateInvoiceBatchWithSandbox(\''+b.id+'\',this)">Volver a validar en Sandbox</button>'+(v?.validation_status==='VALIDATED'?'<br><button type="button" class="ghost" onclick="downloadInvoiceValidationXml(\''+v.id+'\')">Descargar XML validación</button><br><button type="button" class="ghost" onclick="stampInvoiceBatchSandbox(\''+b.id+'\',this)">Reintentar timbrado Sandbox (1 crédito)</button>':'');
+        files='<strong>Timbrado rechazado · consulta el detalle del error abajo</strong><br><button type="button" class="ghost" onclick="validateInvoiceBatchWithSandbox(\''+b.id+'\',this)">Volver a validar en Sandbox</button>'+(v?.validation_status==='VALIDATED'?'<br><button type="button" class="ghost" onclick="downloadInvoiceValidationXml(\''+v.id+'\')">Descargar XML validación</button><br><button type="button" class="ghost" onclick="stampInvoiceBatchSandbox(\''+b.id+'\',this)">Reintentar timbrado Sandbox (1 crédito)</button>':'');
       }else if(st?.stamp_status==='ERROR'){
         files='Error Sandbox: '+escapeMLHtml(st.provider_code||'');
       }else if(v?.validation_status==='VALIDATED'){
