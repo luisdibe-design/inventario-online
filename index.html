@@ -3978,6 +3978,7 @@ function openInvoicePrintablePreview(){
 function closeInvoiceSummary(){document.getElementById('invoiceSummaryModal')?.classList.add('hidden');}
 async function confirmInvoiceBatch(){
   if(invoiceBusy||!invoicePreparedSales.length)return;
+  let reloadSalesAfterConfirm=false;
   const btn=document.getElementById('invoiceConfirmBtn'),msg=document.getElementById('invoiceConfirmMsg');invoiceBusy=true;btn.disabled=true;msg.textContent='Guardando factura como PENDIENTE DE TIMBRADO…';
   try{
     const service=window.invoiceType==='combined'&&document.getElementById('invoiceConceptKind')?.value==='service';
@@ -3990,9 +3991,13 @@ async function confirmInvoiceBatch(){
     if(error)throw error;
     const result=Array.isArray(data)?data[0]:data;
     msg.textContent=service?'Factura de servicios guardada como PENDIENTE DE TIMBRADO. No se afectó inventario. Folio: '+result.batch_id:`Factura ${fiscalData.invoice_type==='individual'?'individual':'global'} guardada. ${result.sales_count} venta(s) bloqueadas como PENDIENTES DE TIMBRADO. Folio: ${result.batch_id}`;
-    invoiceSelectedIds.clear();invoicePreparedSales=[];if(!service)await loadInvoiceSales();
+    invoiceSelectedIds.clear();invoicePreparedSales=[];reloadSalesAfterConfirm=!service;
   }catch(e){console.error('CONFIRM INVOICE BATCH',e);msg.textContent='No se pudo confirmar la factura: '+(e.message||e)+'. No se marcaron ventas como facturadas.';}
-  finally{invoiceBusy=false;btn.disabled=false;}
+  finally{
+    invoiceBusy=false;btn.disabled=false;
+    await loadInvoiceBatchHistory();
+    if(reloadSalesAfterConfirm)await loadInvoiceSales();
+  }
 }
 async function cancelInvoiceBatch(batchId,button){
   if(!batchId||button?.disabled)return;
@@ -4175,7 +4180,7 @@ async function loadInvoiceBatchHistory(){
       }else{
         files='<button type="button" class="ghost" onclick="validateInvoiceBatchWithSandbox(\''+b.id+'\',this)">Validar en Sandbox</button>';
       }
-      return '<tr><td>'+escapeMLHtml(formatReportDate(b.created_at))+'</td><td>'+escapeMLHtml(({amazon:'Amazon',mercadolibre:'Mercado Libre',tiktok:'TikTok Shop'})[b.marketplace])+'</td><td>'+b.date_from+' a '+b.date_to+'</td><td>'+b.sales_count+'</td><td>'+invoiceMoney(b.total_amount)+'</td><td>'+escapeMLHtml(b.invoice_reference||'—')+'</td><td>'+(b.cfdi_status==='TIMBRADO'?'TIMBRADO':'PENDIENTE DE TIMBRADO')+(st?.stamp_status==='STAMPED'?'<br><small>Prueba sin validez fiscal</small>':'')+'</td><td>'+validation+(details?'<br><small>'+details+'</small>':'')+'</td><td>'+files+(b.cfdi_status==='PENDIENTE_TIMBRADO'&&b.status!=='ANULADO'?'<br><button type="button" class="danger" onclick="cancelInvoiceBatch(\''+b.id+'\',this)">Eliminar lote</button>':'')+'</td></tr>';
+      return '<tr><td>'+escapeMLHtml(formatReportDate(b.created_at))+'</td><td>'+escapeMLHtml(({amazon:'Amazon',mercadolibre:'Mercado Libre',tiktok:'TikTok Shop',mostrador:'Ventas de mostrador',servicios:'Servicios de facturación'})[b.marketplace]||b.marketplace)+'</td><td>'+b.date_from+' a '+b.date_to+'</td><td>'+b.sales_count+'</td><td>'+invoiceMoney(b.total_amount)+'</td><td>'+escapeMLHtml(b.invoice_reference||'—')+'</td><td>'+(b.cfdi_status==='TIMBRADO'?'TIMBRADO':'PENDIENTE DE TIMBRADO')+(st?.stamp_status==='STAMPED'?'<br><small>Prueba sin validez fiscal</small>':'')+'</td><td>'+validation+(details?'<br><small>'+details+'</small>':'')+'</td><td>'+files+(b.cfdi_status==='PENDIENTE_TIMBRADO'&&b.status!=='ANULADO'?'<br><button type="button" class="danger" onclick="cancelInvoiceBatch(\''+b.id+'\',this)">Eliminar lote</button>':'')+'</td></tr>';
     }).join('')+'</tbody></table><p class="muted">Los timbres Sandbox no tienen validez fiscal. Un timbrado Sandbox nunca cambia el estado fiscal de producción del lote.</p>';
   }catch(e){out.innerHTML='<p class="muted">No se pudo consultar el historial: '+escapeMLHtml(e.message||e)+'</p>';}
 }
