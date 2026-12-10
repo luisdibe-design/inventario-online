@@ -4285,7 +4285,7 @@ async function loadInvoiceBatchHistory(){
       const details=v?.validation_status==='VALIDATED'?'XML '+(v.xml_bytes||0)+' bytes · Emisor '+escapeMLHtml(em.rfc||'—')+' · Receptor '+escapeMLHtml(re.rfc||'—')+' · Total '+escapeMLHtml(m.total||'—')+' · '+(m.conceptos_count||0)+' conceptos':'';
       let files='';
       if(st?.stamp_status==='STAMPED'){
-        files='<button type="button" class="ghost" onclick="downloadInvoiceSandboxXml(\''+st.id+'\')">Descargar XML timbrado</button>'+(st.pdf_url?'<br><button type="button" class="ghost" onclick="openInvoiceSandboxPdf(\''+st.id+'\')">Abrir PDF timbrado</button>':'')+(st.xml_url?'<br><button type="button" class="ghost" onclick="openInvoiceSandboxProviderXml(\\''+st.id+'\\')">Abrir XML proveedor</button>':'');
+        files='<button type="button" class="ghost" onclick="downloadInvoiceSandboxXml(\''+st.id+'\')">Descargar XML timbrado</button>'+(st.pdf_url?'<br><button type="button" class="ghost" onclick="openInvoiceSandboxPdf(\''+st.id+'\')">Abrir PDF timbrado</button>':'')+(st.xml_url?'<br><button type="button" class="ghost" onclick="openInvoiceSandboxProviderXml(\''+st.id+'\')">Abrir XML proveedor</button>':'');
       }else if(st?.stamp_status==='UNCERTAIN'){
         files='<strong>ESTADO POR VERIFICAR</strong><br>No reintentar hasta comprobar UUID en Factura Digital';
       }else if(st?.stamp_status==='ERROR' && String(st.provider_code)==='400'){
