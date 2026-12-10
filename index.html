@@ -4056,7 +4056,21 @@ async function stampInvoiceBatchSandbox(batchId,button){
       if(msg)msg.textContent=(data.recovered?'CFDI SANDBOX RECUPERADO AUTOMÁTICAMENTE':'TIMBRADO SANDBOX CORRECTO')+' · UUID '+data.uuid+' · Serie '+data.series+' · Folio '+data.folio+'. XML '+(data.xml_bytes||'recuperado')+' bytes. '+(data.recovered?'No se generó otro timbre.':'Crédito ficticio utilizado: 1.')+' SIN VALIDEZ FISCAL. El lote continúa pendiente para producción.';
     }else if(msg)msg.textContent='RESPUESTA DE FACTURA DIGITAL · Código '+(data?.provider_code??'—')+' · '+(data?.message||data?.error||'No se confirmó el timbrado. Si aparece código 5034, no repitas: primero verifica el UUID en Factura Digital.');
     await loadInvoiceBatchHistory();
-  }catch(e){console.error('FACTURADIGITAL SANDBOX STAMP',e);if(msg)msg.textContent='No se pudo confirmar la respuesta. NO vuelvas a timbrar todavía: revisaremos el portal de Factura Digital para descartar que se haya generado un UUID. '+(e?.message||e);}
+  }catch(e){
+    console.error('FACTURADIGITAL SANDBOX STAMP',e);
+    let providerError=null;
+    try{if(e?.context?.json)providerError=await e.context.json();}catch(parseError){console.warn('No se pudo leer el detalle HTTP de Factura Digital',parseError);}
+    const providerMessage=providerError?.message||providerError?.error||providerError?.provider_message;
+    const providerCode=providerError?.provider_code??providerError?.code;
+    if(msg){
+      if(providerMessage){
+        msg.textContent='FACTURA DIGITAL RECHAZÓ EL TIMBRADO · Código '+(providerCode??'—')+' · '+providerMessage+' · No se generó un timbre confirmado. Corrige el dato indicado antes de volver a intentar.';
+      }else{
+        msg.textContent='No se pudo confirmar la respuesta. NO vuelvas a timbrar todavía: revisaremos el portal de Factura Digital para descartar que se haya generado un UUID. '+(e?.message||e);
+      }
+    }
+    await loadInvoiceBatchHistory();
+  }
   finally{if(button){button.disabled=false;button.textContent=oldText||'Timbrar prueba Sandbox';}}
 }
 async function downloadInvoiceValidationXml(validationId){
