@@ -4231,8 +4231,8 @@ async function loadInvoiceArchive(){
    const pdfOk=st?.pdf_url&&st.pdf_url.startsWith('https://app.facturadigital.com.mx/');
    const xmlOk=st?.xml_url&&st.xml_url.startsWith('https://app.facturadigital.com.mx/');
    const productionFiles=isStamped
-    ? (pdfOk?'<button type="button" class="ghost" onclick="window.open(\\''+escapeMLHtml(st.pdf_url)+'\\',\\'_blank\\',\\'noopener\\')">Abrir PDF</button>':'PDF no disponible')
-      +' · '+(xmlOk?'<button type="button" class="ghost" onclick="window.open(\\''+escapeMLHtml(st.xml_url)+'\\',\\'_blank\\',\\'noopener\\')">Abrir XML</button>':'<button type="button" class="ghost" onclick="downloadInvoiceProductionXml(\''+st.id+'\')">Descargar XML guardado</button>')
+    ? (pdfOk?'<button type="button" class="ghost" onclick="window.open(\''+escapeMLHtml(st.pdf_url)+'\\',\\'_blank\\',\\'noopener\\')">Abrir PDF</button>':'PDF no disponible')
+      +' · '+(xmlOk?'<button type="button" class="ghost" onclick="window.open(\''+escapeMLHtml(st.xml_url)+'\\',\\'_blank\\',\\'noopener\\')">Abrir XML</button>':'<button type="button" class="ghost" onclick="downloadInvoiceProductionXml(\''+st.id+'\')">Descargar XML guardado</button>')
     : (b.cfdi_status==='TIMBRADO'?'Timbrado reportado; falta asociar archivos':'Aún no timbrado en Producción');
    const sandboxFiles=sb?.stamp_status==='STAMPED'
     ? '<button type="button" class="ghost" onclick="downloadInvoiceSandboxXml(\''+sb.id+'\')">Descargar XML de prueba</button>'+(sb.pdf_url&&sb.pdf_url.startsWith('https://sandbox-app.facturadigital.com.mx/')?'<br><button type="button" class="ghost" onclick="openInvoiceSandboxPdf(\''+sb.id+'\')">Abrir PDF de prueba</button>':'')
