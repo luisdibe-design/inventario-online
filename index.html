@@ -92,6 +92,16 @@
 #invoiceBulkSelectModal .row:last-child{display:flex;gap:10px}
 #invoiceBulkSelectModal .row:last-child button{flex:1}
 
+
+/* Facturas emitidas: filtros espaciados y adaptables */
+.invoice-archive-filters{display:grid;gap:12px;margin:14px 0 10px;padding:14px;border:1px solid #303640;border-radius:12px;background:#14181e}
+.invoice-archive-filter-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;align-items:end}
+.invoice-archive-filter-grid label{display:flex;flex-direction:column;gap:7px;min-width:0;color:#cbd2dc;font-size:13px;font-weight:650}
+.invoice-archive-filter-grid input,.invoice-archive-filter-grid select{width:100%;min-width:0;height:42px;padding:9px 11px;border-radius:9px}
+.invoice-archive-filter-actions{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap}
+.invoice-archive-filter-actions button{min-height:40px;min-width:170px}
+@media(max-width:850px){.invoice-archive-filter-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:520px){.invoice-archive-filter-grid{grid-template-columns:1fr;gap:10px}.invoice-archive-filter-actions{display:grid;grid-template-columns:1fr}.invoice-archive-filter-actions button{width:100%;min-width:0}}
 </style>
 <style>
 .scanner-panel{padding:12px;border:1px solid #2b313a;border-radius:14px;background:#0d1014;position:sticky;top:76px;z-index:40;box-shadow:0 10px 28px rgba(0,0,0,.34)}
@@ -494,13 +504,17 @@
   <div class="screen-nav"><button type="button" class="ghost" onclick="tab('invoicing')">← Facturación de ventas</button></div>
   <h2>Facturas emitidas <span class="base-screen-label" data-base-label></span></h2>
   <p class="muted">Historial de lotes, incluidos los cancelados, y CFDI timbrados en Producción. Las pruebas Sandbox se muestran por separado y nunca son facturas fiscales.</p>
-  <div class="row" style="align-items:end;flex-wrap:wrap">
-    <label>Marketplace<select id="invoiceArchiveMarketplace" onchange="loadInvoiceArchive()"><option value="">Todos</option><option value="amazon">Amazon</option><option value="mercadolibre">Mercado Libre</option><option value="tiktok">TikTok Shop</option><option value="mostrador">Ventas de mostrador</option><option value="servicios">Servicios de facturación</option></select></label>
-    <label>Estado<select id="invoiceArchiveStatus" onchange="loadInvoiceArchive()"><option value="">Todos</option><option value="TIMBRADO">Facturado / Timbrado</option><option value="PENDIENTE_TIMBRADO">Pendiente de timbrar</option><option value="CANCELADO">Cancelados / pruebas</option></select></label>
-    <label>Desde<input type="date" id="invoiceArchiveFrom"></label>
-    <label>Hasta<input type="date" id="invoiceArchiveTo"></label>
-    <button type="button" id="invoiceArchiveRefresh" onclick="loadInvoiceArchive()">Consultar</button>
-    <button type="button" class="ghost" onclick="checkInvoiceProductionReady()">Verificar conexión de Producción</button>
+  <div class="invoice-archive-filters">
+    <div class="invoice-archive-filter-grid">
+      <label>Marketplace<select id="invoiceArchiveMarketplace" onchange="loadInvoiceArchive()"><option value="">Todos</option><option value="amazon">Amazon</option><option value="mercadolibre">Mercado Libre</option><option value="tiktok">TikTok Shop</option><option value="mostrador">Ventas de mostrador</option><option value="servicios">Servicios de facturación</option></select></label>
+      <label>Estado<select id="invoiceArchiveStatus" onchange="loadInvoiceArchive()"><option value="">Todos</option><option value="TIMBRADO">Facturado / Timbrado</option><option value="PENDIENTE_TIMBRADO">Pendiente de timbrar</option><option value="CANCELADO">Cancelados / pruebas</option></select></label>
+      <label>Desde<input type="date" id="invoiceArchiveFrom"></label>
+      <label>Hasta<input type="date" id="invoiceArchiveTo"></label>
+    </div>
+    <div class="invoice-archive-filter-actions">
+      <button type="button" id="invoiceArchiveRefresh" onclick="loadInvoiceArchive()">Consultar</button>
+      <button type="button" class="ghost" onclick="checkInvoiceProductionReady()">Verificar conexión de Producción</button>
+    </div>
   </div>
   <div id="invoiceProductionPreflightMsg" class="status" role="status"></div>
   <div id="invoiceArchiveStatusMsg" class="status" role="status"></div>
@@ -4205,16 +4219,26 @@ async function loadInvoiceArchive(){
  if(!out)return;
  if(msg)msg.textContent='Consultando lotes y documentos fiscales…';
  try{
+  const fromInput=document.getElementById('invoiceArchiveFrom'),toInput=document.getElementById('invoiceArchiveTo');
+  const archiveSection=document.getElementById('invoiceArchive');
+  if(archiveSection&&!archiveSection.dataset.defaultDatesInitialized){
+   const today=localDate();
+   if(fromInput&&!fromInput.value)fromInput.value=today;
+   if(toInput&&!toInput.value)toInput.value=today;
+   archiveSection.dataset.defaultDatesInitialized='true';
+  }
   const marketplace=document.getElementById('invoiceArchiveMarketplace')?.value||'';
   const status=document.getElementById('invoiceArchiveStatus')?.value||'';
-  const from=document.getElementById('invoiceArchiveFrom')?.value||'';
-  const to=document.getElementById('invoiceArchiveTo')?.value||'';
+  const from=fromInput?.value||'';
+  const to=toInput?.value||'';
   if(from&&to&&from>to)throw new Error('La fecha Desde no puede ser posterior a Hasta.');
   let query=supa.from('invoice_batches').select('id,marketplace,date_from,date_to,invoice_reference,sales_count,total_amount,status,cfdi_status,created_at,issued_at').order('created_at',{ascending:false}).limit(500);
   if(marketplace)query=query.eq('marketplace',marketplace);
   if(status)query=query.eq('cfdi_status',status);
-  if(from)query=query.gte('created_at',from+'T00:00:00');
-  if(to){const end=new Date(to+'T00:00:00');end.setDate(end.getDate()+1);query=query.lt('created_at',end.toISOString());}
+  // Los límites se calculan desde medianoche de México (UTC-6) para evitar desfases de día.
+  const mexicoBoundary=(dateStr,days=0)=>{const [y,m,d]=dateStr.split('-').map(Number);return new Date(Date.UTC(y,m-1,d+days,6,0,0)).toISOString();};
+  if(from)query=query.gte('created_at',mexicoBoundary(from));
+  if(to)query=query.lt('created_at',mexicoBoundary(to,1));
   const [{data:batches,error},{data:stamps,error:stampError},{data:sandboxStamps,error:sandboxError}]=await Promise.all([
    query,
    supa.from('invoice_batch_production_stamps').select('id,batch_id,stamp_status,provider_code,provider_message,uuid_cfdi,series,folio,stamped_at,pdf_url,xml_url').order('created_at',{ascending:false}).limit(500),
