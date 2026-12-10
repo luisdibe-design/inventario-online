@@ -3564,6 +3564,7 @@ async function saveCounterSale(){
     if(!data?.ok)throw new Error('La base de datos no confirmó la venta.');
     msg.textContent='Venta confirmada · Folio MOSTRADOR-'+data.folio+' · '+data.items_count+' renglón(es) · Total '+invoiceMoney(data.total_amount)+'. Inventario descontado y movimientos registrados.';
     counterCart=[];renderCounterCart();await loadCounterSales();
+    if(document.getElementById('invoiceMarketplace')?.value==='mostrador')await loadInvoiceSales();
   }catch(e){msg.textContent='No se pudo registrar la venta: '+(e.message||e);}
   finally{if(btn){btn.disabled=false;btn.textContent='Confirmar venta y descontar inventario';}}
 }
