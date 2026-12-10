@@ -3526,13 +3526,17 @@ function tab(id){
   }
   try{localStorage.setItem('inventarioLastScreen',id);sessionStorage.setItem('inventarioLastScreen',id);if(location.hash!=='#'+id)history.replaceState(null,'','#'+id)}catch(e){}
   const screenIds=['dashboard','products','move','suppliers','reports','invoicing','invoiceArchive','returns','users','mlListings','cancellations','amazonMappings','amazonAlerts','kits','fullInbound'];
+  document.querySelectorAll('#app > section[id]').forEach(el=>{
+    const active=el.id===id;
+    el.classList.toggle('hidden',!active);
+    el.style.setProperty('display',active?'block':'none','important');
+  });
   screenIds.forEach(screenId=>{
     const el=document.getElementById(screenId);
     if(!el)return;
     const active=screenId===id;
     el.classList.toggle('hidden',!active);
-    if(active)el.style.removeProperty('display');
-    else el.style.setProperty('display','none','important');
+    el.style.setProperty('display',active?'block':'none','important');
   });
   if(window.dashboardTimer){clearInterval(window.dashboardTimer);window.dashboardTimer=null;}
   if(id==='dashboard'){dash();refreshAmazonAlertCount();window.dashboardTimer=setInterval(()=>{dash();refreshAmazonAlertCount();},30000);}
