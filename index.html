@@ -3686,8 +3686,8 @@ function setInvoiceType(type){
   const marketplaceRow=market?.closest('.row');
   if(marketplaceRow)marketplaceRow.classList.toggle('hidden',combined&&document.getElementById('invoiceConceptKind')?.value==='service');
   const service=combined&&document.getElementById('invoiceConceptKind')?.value==='service';
-  document.getElementById('counterSalesPanel')?.classList.toggle('hidden',!global||market?.value!=='mostrador');
-  ['invoiceSalesMsg','invoiceSalesMetrics','invoiceSalesTable'].forEach(id=>document.getElementById(id)?.classList.toggle('hidden',service||!global));
+  document.getElementById('counterSalesPanel')?.classList.toggle('hidden',service||market?.value!=='mostrador');
+  ['invoiceSalesMsg','invoiceSalesMetrics','invoiceSalesTable'].forEach(id=>document.getElementById(id)?.classList.toggle('hidden',service||(!global&&!combined)));
   document.getElementById('invoiceSelectAll')?.parentElement?.classList.toggle('hidden',service);
   document.querySelector('button[onclick="openInvoiceBulkSelect()"]')?.classList.toggle('hidden',service);
   document.getElementById('invoicePrepareBtn')?.classList.toggle('hidden',!global&&!combined);
@@ -3708,7 +3708,6 @@ function updateInvoiceConceptMode(){
   if(desc){desc.value=service?'Servicios de facturación':'Venta';desc.readOnly=service;}
   if(key){key.value=service?'84111506':'01010101';key.readOnly=service;}
   const market=document.getElementById('invoiceMarketplace');
-  const serviceArea=document.getElementById('invoiceServiceFields');
   document.getElementById('invoiceServiceAmountField')?.classList.toggle('hidden',!service);
   document.getElementById('counterSalesPanel')?.classList.toggle('hidden',service);
   ['invoiceSalesMsg','invoiceSalesMetrics','invoiceSalesTable'].forEach(id=>document.getElementById(id)?.classList.toggle('hidden',service));
