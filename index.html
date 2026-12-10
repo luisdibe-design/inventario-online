@@ -392,17 +392,17 @@
     <p id="invoiceTypeHelp" class="muted" style="margin:8px 0 0">Factura global: ventas al público en general del periodo seleccionado.</p>
     <div id="invoiceServiceFields" class="hidden">
       <label>Concepto de factura<select id="invoiceConceptKind" onchange="updateInvoiceConceptMode()"><option value="product">Venta / producto</option><option value="service">Servicios de facturación</option></select></label>
-      <h3>Importe del servicio</h3>
+      <h3 id="invoiceServiceAmountTitle" class="hidden">Importe del servicio</h3>
       <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px">
         <label id="invoiceServiceAmountField" class="hidden">Importe antes de IVA (MXN)<input id="invoiceServiceBaseAmount" type="number" min="0.01" step="0.01" placeholder="Ej. 33.36"></label>
       </div>
-      <p class="muted">Se calculará el IVA del 16% automáticamente. Esta factura no incluye ventas ni afecta inventario.</p>
+      <p id="invoiceServiceAmountHelp" class="muted hidden">Se calculará el IVA del 16% automáticamente. Esta factura no incluye ventas ni afecta inventario.</p>
     </div>
   </div>
   <div class="row" style="justify-content:space-between;align-items:center">
     <label style="display:flex;align-items:center;gap:8px"><input id="invoiceSelectAll" type="checkbox" onchange="toggleAllInvoiceSales(this.checked)" style="width:auto"> Seleccionar todas las ventas visibles</label>
     <button type="button" class="ghost" onclick="openInvoiceBulkSelect()">Seleccionar masivamente</button>
-    <button type="button" id="invoicePrepareBtn" onclick="prepareCombinedInvoice()" disabled>Preparar factura</button>
+    <button type="button" id="invoicePrepareBtn" onclick="prepareInvoiceEntry()" disabled>Preparar factura</button>
   </div>
   <div id="invoiceSalesTable" style="overflow:auto;margin-top:10px"></div>
   <div id="invoiceBulkSelectModal" class="hidden" style="position:fixed;inset:0;z-index:10015;background:rgba(0,0,0,.72);display:flex;align-items:center;justify-content:center;padding:14px">
@@ -3607,6 +3607,8 @@ function setInvoiceProductKeyMode(){
   document.getElementById('invoiceIndividualProductKeyField')?.classList.toggle('hidden',!individual||service);
   document.getElementById('invoiceServiceFields')?.classList.toggle('hidden',!individual);
   document.getElementById('invoiceServiceAmountField')?.classList.toggle('hidden',!service);
+  document.getElementById('invoiceServiceAmountTitle')?.classList.toggle('hidden',!service);
+  document.getElementById('invoiceServiceAmountHelp')?.classList.toggle('hidden',!service);
 }
 async function loadInvoiceSatProductCatalog(){
   if(invoiceSatProductCatalog)return invoiceSatProductCatalog;
@@ -3690,7 +3692,9 @@ function setInvoiceType(type){
   ['invoiceSalesMsg','invoiceSalesMetrics','invoiceSalesTable'].forEach(id=>document.getElementById(id)?.classList.toggle('hidden',service||(!global&&!combined)));
   document.getElementById('invoiceSelectAll')?.parentElement?.classList.toggle('hidden',service);
   document.querySelector('button[onclick="openInvoiceBulkSelect()"]')?.classList.toggle('hidden',service);
-  document.getElementById('invoicePrepareBtn')?.classList.toggle('hidden',!global&&!combined);
+  const prepareBtn=document.getElementById('invoicePrepareBtn');
+  prepareBtn?.classList.toggle('hidden',!global&&!combined);
+  if(prepareBtn)prepareBtn.textContent=combined?'Preparar factura':'Detalles Factura';
   if(combined&&market?.value==='servicios'){market.value=window.invoicePreviousMarketplace||'amazon';}
   if(global&&market?.value==='servicios'){market.value=window.invoicePreviousMarketplace||'amazon';}
   const desc=document.getElementById('invoiceConceptDescription'),key=document.getElementById('invoiceConceptProductKey');
@@ -3841,6 +3845,7 @@ function applyInvoiceBulkSelect(){
 
 function toggleInvoiceSale(i,checked){const s=invoiceSalesCache[i];if(!s)return;if(checked)invoiceSelectedIds.add(s.sale_id);else invoiceSelectedIds.delete(s.sale_id);renderInvoiceSales();}
 function toggleAllInvoiceSales(checked){invoiceSelectedIds=new Set(checked?invoiceSalesCache.map(s=>s.sale_id):[]);renderInvoiceSales();}
+function prepareInvoiceEntry(){if(window.invoiceType==='combined')prepareCombinedInvoice();else prepareInvoiceBatch();}
 function prepareCombinedInvoice(){
   if(window.invoiceType!=='combined')return;
   const service=document.getElementById('invoiceConceptKind')?.value==='service';
@@ -3878,9 +3883,9 @@ function prepareInvoiceBatch(){
   const now=new Date();const local=new Date(now.getTime()-now.getTimezoneOffset()*60000).toISOString().slice(0,19);
   document.getElementById('invoiceIssuedAt').value=local;
   document.getElementById('invoicePeriodicity').value=combined?'':'04';
-  document.getElementById('invoiceMonths').value=combined?'':'';
   document.getElementById('invoicePaymentForm').value='31';
   const previousMonth=new Date(now.getFullYear(),now.getMonth()-1,1);
+  document.getElementById('invoiceMonths').value=combined?'':String(previousMonth.getMonth()+1).padStart(2,'0');
   document.getElementById('invoiceYear').value=combined?'':previousMonth.getFullYear();
   updateInvoiceRecipientMode();
   document.getElementById('invoiceReceiverZip').value=document.getElementById('invoiceIssuerZip').value||'';
