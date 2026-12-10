@@ -387,15 +387,14 @@
     <b>Tipo de factura</b>
     <div class="row" style="margin-top:8px">
       <button type="button" id="invoiceTypeGlobalBtn" onclick="setInvoiceType('global')">Factura global</button>
-      <button type="button" id="invoiceTypeIndividualBtn" class="ghost" onclick="setInvoiceType('individual')">Factura individual</button>
-      <button type="button" id="invoiceTypeServiceBtn" class="ghost" onclick="setInvoiceType('service')">Servicios de facturación</button>
+      <button type="button" id="invoiceTypeCombinedBtn" class="ghost" onclick="setInvoiceType('combined')">Factura individual / servicios</button>
     </div>
     <p id="invoiceTypeHelp" class="muted" style="margin:8px 0 0">Factura global: ventas al público en general del periodo seleccionado.</p>
-    <button type="button" id="invoicePrepareServiceBtn" class="ghost hidden" style="margin-top:10px" onclick="prepareInvoiceService()">Capturar importe y preparar factura de servicios</button>
     <div id="invoiceServiceFields" class="hidden">
+      <label>Concepto de factura<select id="invoiceConceptKind" onchange="updateInvoiceConceptMode()"><option value="product">Venta / producto</option><option value="service">Servicios de facturación</option></select></label>
       <h3>Importe del servicio</h3>
       <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px">
-        <label>Importe antes de IVA (MXN)<input id="invoiceServiceBaseAmount" type="number" min="0.01" step="0.01" placeholder="Ej. 33.36"></label>
+        <label id="invoiceServiceAmountField" class="hidden">Importe antes de IVA (MXN)<input id="invoiceServiceBaseAmount" type="number" min="0.01" step="0.01" placeholder="Ej. 33.36"></label>
       </div>
       <p class="muted">Se calculará el IVA del 16% automáticamente. Esta factura no incluye ventas ni afecta inventario.</p>
     </div>
@@ -403,7 +402,7 @@
   <div class="row" style="justify-content:space-between;align-items:center">
     <label style="display:flex;align-items:center;gap:8px"><input id="invoiceSelectAll" type="checkbox" onchange="toggleAllInvoiceSales(this.checked)" style="width:auto"> Seleccionar todas las ventas visibles</label>
     <button type="button" class="ghost" onclick="openInvoiceBulkSelect()">Seleccionar masivamente</button>
-    <button type="button" id="invoicePrepareBtn" onclick="prepareInvoiceBatch()" disabled>Detalles Factura</button>
+    <button type="button" id="invoicePrepareBtn" onclick="prepareCombinedInvoice()" disabled>Preparar factura</button>
   </div>
   <div id="invoiceSalesTable" style="overflow:auto;margin-top:10px"></div>
   <div id="invoiceBulkSelectModal" class="hidden" style="position:fixed;inset:0;z-index:10015;background:rgba(0,0,0,.72);display:flex;align-items:center;justify-content:center;padding:14px">
@@ -427,9 +426,9 @@
       <h3 id="invoicePeriodFieldsTitle">Fecha y datos de la factura global</h3>
       <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px">
         <label>Fecha y hora de expedición<input id="invoiceIssuedAt" type="datetime-local" step="1"></label>
-        <label>Periodicidad<select id="invoicePeriodicity"><option value="01">Diaria</option><option value="02">Semanal</option><option value="03">Quincenal</option><option value="04" selected>Mensual</option></select></label>
-        <label>Clave del mes<select id="invoiceMonths"><option value="01">Enero</option><option value="02">Febrero</option><option value="03">Marzo</option><option value="04">Abril</option><option value="05">Mayo</option><option value="06">Junio</option><option value="07">Julio</option><option value="08">Agosto</option><option value="09">Septiembre</option><option value="10">Octubre</option><option value="11">Noviembre</option><option value="12">Diciembre</option></select></label>
-        <label>Año<input id="invoiceYear" type="number" min="2020" max="2100"></label>
+        <label>Periodicidad<select id="invoicePeriodicity" onchange="updateInvoiceRecipientMode()"><option value="">Sin información global</option><option value="01">Diaria</option><option value="02">Semanal</option><option value="03">Quincenal</option><option value="04" selected>Mensual</option></select></label>
+        <label>Clave del mes<select id="invoiceMonths" onchange="updateInvoiceRecipientMode()"><option value="">Sin información global</option><option value="01">Enero</option><option value="02">Febrero</option><option value="03">Marzo</option><option value="04">Abril</option><option value="05">Mayo</option><option value="06">Junio</option><option value="07">Julio</option><option value="08">Agosto</option><option value="09">Septiembre</option><option value="10">Octubre</option><option value="11">Noviembre</option><option value="12">Diciembre</option></select></label>
+        <label>Año<input id="invoiceYear" type="number" min="2020" max="2100" oninput="updateInvoiceRecipientMode()"></label>
       </div>
       </div>
       <div id="invoiceIndividualFields" class="hidden">
@@ -3602,9 +3601,12 @@ window.invoiceType='global';
 let invoiceSatProductCatalog=null;
 let invoiceSatProductCatalogPromise=null;
 function setInvoiceProductKeyMode(){
-  const individual=(window.invoiceType||'global')==='individual';
-  document.getElementById('invoiceGlobalProductKeyField')?.classList.toggle('hidden',individual);
-  document.getElementById('invoiceIndividualProductKeyField')?.classList.toggle('hidden',!individual);
+  const individual=['individual','combined'].includes(window.invoiceType||'global');
+  const service=individual&&document.getElementById('invoiceConceptKind')?.value==='service';
+  document.getElementById('invoiceGlobalProductKeyField')?.classList.toggle('hidden',individual||service);
+  document.getElementById('invoiceIndividualProductKeyField')?.classList.toggle('hidden',!individual||service);
+  document.getElementById('invoiceServiceFields')?.classList.toggle('hidden',!individual);
+  document.getElementById('invoiceServiceAmountField')?.classList.toggle('hidden',!service);
 }
 async function loadInvoiceSatProductCatalog(){
   if(invoiceSatProductCatalog)return invoiceSatProductCatalog;
@@ -3676,27 +3678,45 @@ function selectInvoiceSatProduct(index){
   const input=document.getElementById('invoiceIndividualProductSearch');if(input)input.value=row.description;
 }
 function setInvoiceType(type){
-  window.invoiceType=['individual','service'].includes(type)?type:'global';
-  const global=window.invoiceType==='global',individual=window.invoiceType==='individual',service=window.invoiceType==='service';
+  window.invoiceType=type==='combined'?'combined':'global';
+  const global=window.invoiceType==='global',combined=window.invoiceType==='combined';
   document.getElementById('invoiceTypeGlobalBtn')?.classList.toggle('ghost',!global);
-  document.getElementById('invoiceTypeIndividualBtn')?.classList.toggle('ghost',!individual);
-  document.getElementById('invoiceTypeServiceBtn')?.classList.toggle('ghost',!service);
-  document.getElementById('invoicePrepareServiceBtn')?.classList.toggle('hidden',!service);
-  document.getElementById('invoiceServiceFields')?.classList.toggle('hidden',!service);
-  const marketplaceRow=document.getElementById('invoiceMarketplace')?.closest('.row');if(marketplaceRow)marketplaceRow.classList.toggle('hidden',service);
-  document.getElementById('counterSalesPanel')?.classList.toggle('hidden',service||document.getElementById('invoiceMarketplace')?.value!=='mostrador');
+  document.getElementById('invoiceTypeCombinedBtn')?.classList.toggle('ghost',!combined);
+  const market=document.getElementById('invoiceMarketplace');
+  const marketplaceRow=market?.closest('.row');
+  if(marketplaceRow)marketplaceRow.classList.toggle('hidden',!global);
+  const service=combined&&document.getElementById('invoiceConceptKind')?.value==='service';
+  document.getElementById('counterSalesPanel')?.classList.toggle('hidden',!global||market?.value!=='mostrador');
+  ['invoiceSalesMsg','invoiceSalesMetrics','invoiceSalesTable'].forEach(id=>document.getElementById(id)?.classList.toggle('hidden',service||!global));
+  document.getElementById('invoiceSelectAll')?.closest('.row')?.classList.toggle('hidden',service||!global);
+  document.getElementById('invoicePrepareBtn')?.classList.toggle('hidden',!global&&!combined);
+  if(combined&&market?.value==='servicios'){market.value=window.invoicePreviousMarketplace||'amazon';}
+  if(global&&market?.value==='servicios'){market.value=window.invoicePreviousMarketplace||'amazon';}
+  const desc=document.getElementById('invoiceConceptDescription'),key=document.getElementById('invoiceConceptProductKey');
+  if(global){if(desc){desc.value='Venta';desc.readOnly=false;}if(key){key.value='01010101';key.readOnly=false;}}
+  if(combined){document.getElementById('invoiceConceptKind').value='product';if(desc){desc.value='Venta';desc.readOnly=false;}if(key){key.value='01010101';key.readOnly=false;}}
+  const help=document.getElementById('invoiceTypeHelp');
+  if(help)help.textContent=global?'Factura global: conserva el proceso rápido actual.':'Factura individual / servicios: elige venta o servicios; periodicidad y mes son opcionales para convertirla en global.';
+  setInvoiceProductKeyMode();updateInvoiceConceptMode();
+  if(global){const p=document.getElementById('invoicePeriodicity'),m=document.getElementById('invoiceMonths');if(p&&!p.value)p.value='04';if(m&&!m.value)m.value=String(new Date().getMonth()||12).padStart(2,'0');}
+}
+function updateInvoiceConceptMode(){
+  if(window.invoiceType!=='combined')return;
+  const service=document.getElementById('invoiceConceptKind')?.value==='service';
+  const desc=document.getElementById('invoiceConceptDescription'),key=document.getElementById('invoiceConceptProductKey');
+  if(desc){desc.value=service?'Servicios de facturación':'Venta';desc.readOnly=service;}
+  if(key){key.value=service?'84111506':'01010101';key.readOnly=service;}
+  const market=document.getElementById('invoiceMarketplace');
+  const serviceArea=document.getElementById('invoiceServiceFields');
+  document.getElementById('invoiceServiceAmountField')?.classList.toggle('hidden',!service);
+  document.getElementById('counterSalesPanel')?.classList.toggle('hidden',service);
   ['invoiceSalesMsg','invoiceSalesMetrics','invoiceSalesTable'].forEach(id=>document.getElementById(id)?.classList.toggle('hidden',service));
   document.getElementById('invoiceSelectAll')?.closest('.row')?.classList.toggle('hidden',service);
-  document.getElementById('invoicePrepareBtn')?.classList.toggle('hidden',service);
-  const market=document.getElementById('invoiceMarketplace');
-  if(service){if(market&&market.value!=='servicios')window.invoicePreviousMarketplace=market.value;if(market)market.value='servicios';invoiceSalesCache=[];invoiceSelectedIds.clear();renderInvoiceSales();}
-  else if(market&&market.value==='servicios'){market.value=window.invoicePreviousMarketplace||'amazon';toggleCounterSalesPanel();loadInvoiceSales();}
-  const help=document.getElementById('invoiceTypeHelp');
-  if(help)help.textContent=global?'Factura global: ventas al público en general del periodo seleccionado.':individual?'Factura individual: una o varias ventas seleccionadas para un receptor con datos fiscales.':'Servicios de facturación: una sola partida de servicio a público en general, sin seleccionar ventas ni afectar inventario.';
-  const desc=document.getElementById('invoiceConceptDescription'),key=document.getElementById('invoiceConceptProductKey');
-  if(service){if(desc){desc.value='Servicios de facturación';desc.readOnly=true;}if(key){key.value='84111506';key.readOnly=true;}}
-  else {if(desc){desc.readOnly=false;desc.value='Venta';}if(key){key.readOnly=false;key.value='01010101';}}
+  if(service){if(market&&market.value!=='servicios')window.invoicePreviousMarketplace=market.value;}
+  else if(market&&market.value==='servicios')market.value=window.invoicePreviousMarketplace||'amazon';
   setInvoiceProductKeyMode();
+  const btn=document.getElementById('invoicePrepareBtn');
+  if(btn)btn.disabled=service?false:!invoiceSalesCache.some(x=>invoiceSelectedIds.has(x.sale_id));
 }
 
 function invoiceLocalDate(d=new Date()){return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`}
@@ -3782,7 +3802,7 @@ function renderInvoiceSales(){
   const selected=invoiceSalesCache.filter(x=>invoiceSelectedIds.has(x.sale_id));
   const total=selected.reduce((n,x)=>n+x.amount,0);
   metrics.innerHTML=`<div class="card"><div class="muted">Ventas disponibles</div><div class="metric">${invoiceSalesCache.length}</div></div><div class="card"><div class="muted">Seleccionadas</div><div class="metric">${selected.length}</div></div><div class="card"><div class="muted">Total seleccionado</div><div class="metric">${invoiceMoney(total)}</div></div>`;
-  btn.disabled=!selected.length;
+  btn.disabled=window.invoiceType==='combined'&&document.getElementById('invoiceConceptKind')?.value==='service'?false:!selected.length;
   const all=invoiceSalesCache.length>0&&selected.length===invoiceSalesCache.length;document.getElementById('invoiceSelectAll').checked=all;
   if(!invoiceSalesCache.length){out.innerHTML='<div class="status">No hay ventas disponibles para facturar en este periodo.</div>';return;}
   out.innerHTML='<table class="table"><thead><tr><th></th><th>Fecha</th><th>Pedido</th><th>Logística</th><th>Estado</th><th>Artículos</th><th>Importe</th><th>Detalle</th></tr></thead><tbody>'+invoiceSalesCache.map((s,i)=>'<tr><td><input type="checkbox" style="width:auto" '+(invoiceSelectedIds.has(s.sale_id)?'checked':'')+' onchange="toggleInvoiceSale('+i+',this.checked)"></td><td>'+escapeMLHtml(formatReportDate(s.sale_date))+'</td><td>'+escapeMLHtml(s.sale_id)+'</td><td>'+escapeMLHtml(s.logistics)+'</td><td>'+escapeMLHtml(s.source_status)+'</td><td>'+s.items.length+'</td><td>'+invoiceMoney(s.amount)+'</td><td><details><summary>Ver productos</summary>'+invoiceDetailsSummary(s.items)+'</details></td></tr>').join('')+'</tbody></table>';
@@ -3819,39 +3839,48 @@ function applyInvoiceBulkSelect(){
 
 function toggleInvoiceSale(i,checked){const s=invoiceSalesCache[i];if(!s)return;if(checked)invoiceSelectedIds.add(s.sale_id);else invoiceSelectedIds.delete(s.sale_id);renderInvoiceSales();}
 function toggleAllInvoiceSales(checked){invoiceSelectedIds=new Set(checked?invoiceSalesCache.map(s=>s.sale_id):[]);renderInvoiceSales();}
-function prepareInvoiceService(){
-  const base=Number(document.getElementById('invoiceServiceBaseAmount')?.value||0);
-  if(!Number.isFinite(base)||base<=0){document.getElementById('invoiceTypeHelp').textContent='Captura un importe antes de IVA mayor que cero.';return;}
-  setInvoiceType('service');
-  const now=new Date();
-  invoicePreparedSales=[{sale_id:'SERVICE-'+crypto.randomUUID(),sale_date:now.toISOString(),source_status:'SERVICIO',logistics:'Servicio de facturación',amount:Math.round(base*1.16*100)/100,currency:'MXN',items:[{sku:'84111506',name:'Servicios de facturación',quantity:1,unit_price:base,line_total:base}],detail:{service:true}}];
+function prepareCombinedInvoice(){
+  if(window.invoiceType!=='combined')return;
+  const service=document.getElementById('invoiceConceptKind')?.value==='service';
+  if(service){
+    const base=Number(document.getElementById('invoiceServiceBaseAmount')?.value||0);
+    if(!Number.isFinite(base)||base<=0){document.getElementById('invoiceTypeHelp').textContent='Captura el importe del servicio antes de IVA, mayor que cero.';return;}
+    const now=new Date();
+    invoicePreparedSales=[{sale_id:'SERVICE-'+crypto.randomUUID(),sale_date:now.toISOString(),source_status:'SERVICIO',logistics:'Servicio de facturación',amount:Math.round(base*1.16*100)/100,currency:'MXN',items:[{sku:'84111506',name:'Servicios de facturación',quantity:1,unit_price:base,line_total:base}],detail:{service:true}}];
+  }else{
+    invoicePreparedSales=invoiceSalesCache.filter(s=>invoiceSelectedIds.has(s.sale_id));
+    if(!invoicePreparedSales.length){document.getElementById('invoiceTypeHelp').textContent='Selecciona al menos una venta para preparar la factura.';return;}
+  }
   prepareInvoiceBatch();
 }
 function prepareInvoiceBatch(){
   ensureInvoiceIssuerDefaults();
-  if(window.invoiceType!=='service')invoicePreparedSales=invoiceSalesCache.filter(s=>invoiceSelectedIds.has(s.sale_id));
+  const combined=window.invoiceType==='combined',service=combined&&document.getElementById('invoiceConceptKind')?.value==='service';
+  if(!combined)invoicePreparedSales=invoiceSalesCache.filter(s=>invoiceSelectedIds.has(s.sale_id));
   if(!invoicePreparedSales.length)return;
   const total=invoicePreparedSales.reduce((n,s)=>n+s.amount,0),platform=document.getElementById('invoiceMarketplace').value;
-  if(window.invoiceType==='service')document.getElementById('invoiceSummaryMeta').textContent='Servicio de facturación · Público en general';
+  if(service)document.getElementById('invoiceSummaryMeta').textContent='Servicios de facturación · '+(invoicePeriodicity.value&&invoiceMonths.value?'Público en general (global)':'Receptor con datos fiscales');
+  else if(combined)document.getElementById('invoiceSummaryMeta').textContent='Venta / producto · '+invoicePreparedSales.length+' venta(s) seleccionadas';
   else if(platform==='mostrador')document.getElementById('invoiceSummaryMeta').textContent=`Ventas de mostrador · ${invoicePreparedSales.length} venta(s) seleccionadas`;
   else document.getElementById('invoiceSummaryMeta').textContent=`${({amazon:'Amazon',mercadolibre:'Mercado Libre',tiktok:'TikTok Shop'})[platform]} · ${invoicePreparedSales.length} pedido(s) seleccionados`;
-  const globalFields=document.getElementById('invoiceGlobalFields');if(globalFields){const showGlobalFields=['global','service'].includes(window.invoiceType);globalFields.classList.toggle('hidden',!showGlobalFields);globalFields.style.display=showGlobalFields?'block':'none';}
-  document.getElementById('invoiceIndividualFields')?.classList.toggle('hidden',window.invoiceType!=='individual');
-  document.getElementById('invoiceGlobalReceiverFields')?.classList.toggle('hidden',window.invoiceType==='individual');
-  document.querySelector('#invoiceSummaryModal h2').textContent=window.invoiceType==='individual'?'Factura individual':window.invoiceType==='service'?'Factura de servicios de facturación':'Factura global';
-  document.querySelector('#invoiceSummaryModal h3').textContent=window.invoiceType==='individual'?'Datos fiscales del receptor · Factura individual':window.invoiceType==='service'?'Datos fiscales del receptor · Público en general':'Fecha y datos de la factura global';
-  const periodTitle=document.getElementById('invoicePeriodFieldsTitle');if(periodTitle)periodTitle.textContent=window.invoiceType==='service'?'Información global del servicio':'Fecha y datos de la factura global';
+  const globalFields=document.getElementById('invoiceGlobalFields');if(globalFields){globalFields.classList.remove('hidden');globalFields.style.display='block';}
+  document.getElementById('invoiceIndividualFields')?.classList.toggle('hidden',!combined);
+  document.getElementById('invoiceGlobalReceiverFields')?.classList.toggle('hidden',combined);
+  document.querySelector('#invoiceSummaryModal h2').textContent=combined?(service?'Servicios de facturación':'Factura individual / venta'):'Factura global';
+  document.querySelector('#invoiceSummaryModal h3').textContent=combined?'Datos fiscales del receptor':'Fecha y datos de la factura global';
+  const periodTitle=document.getElementById('invoicePeriodFieldsTitle');if(periodTitle)periodTitle.textContent=combined?'Información global opcional (deja periodicidad y mes vacíos para factura normal)':'Fecha y datos de la factura global';
   document.getElementById('invoiceSummaryMetrics').innerHTML=`<div class="card"><div class="muted">${window.invoiceType==='service'?'Conceptos':'Pedidos'}</div><div class="metric">${invoicePreparedSales.length}</div></div><div class="card"><div class="muted">Importe total con IVA</div><div class="metric">${invoiceMoney(total)} MXN</div></div>`;
-  document.getElementById('invoiceConfirmNotice').textContent=window.invoiceType==='service'?'Esta factura registra únicamente el servicio. No bloquea ventas ni modifica inventario.':'La vista previa no procesa ni bloquea ventas. Al confirmar se guardará la factura y las ventas quedarán bloqueadas para evitar duplicados.';
-  document.getElementById('invoiceConfirmBtn').textContent=window.invoiceType==='service'?'Guardar factura de servicios':'Guardar factura y bloquear ventas';
-  document.getElementById('invoiceSummaryRows').innerHTML=window.invoiceType==='service'?'<table class="table"><thead><tr><th>Concepto</th><th>Cantidad</th><th>Unidad</th><th>Clave SAT</th></tr></thead><tbody><tr><td>Servicios de facturación</td><td>1</td><td>E48</td><td>84111506</td></tr></tbody></table>':'<table class="table"><thead><tr><th>Pedido</th><th>Fecha venta</th><th>Modalidad</th><th>Productos</th><th>Total</th></tr></thead><tbody>'+invoicePreparedSales.map(s=>'<tr><td>'+escapeMLHtml(platform==='mostrador'?(s.operation_folio||s.sale_id):s.sale_id)+'</td><td>'+escapeMLHtml(formatReportDate(s.sale_date))+'</td><td>'+escapeMLHtml(s.logistics)+'</td><td>'+s.items.length+'</td><td>'+invoiceMoney(s.amount)+'</td></tr>').join('')+'</tbody></table>';
+  document.getElementById('invoiceConfirmNotice').textContent=service?'Esta factura registra únicamente el servicio. No bloquea ventas ni modifica inventario.':'La vista previa no procesa ni bloquea ventas. Al confirmar se guardará la factura y las ventas quedarán bloqueadas para evitar duplicados.';
+  document.getElementById('invoiceConfirmBtn').textContent=service?'Guardar factura de servicios':'Guardar factura y bloquear ventas';
+  document.getElementById('invoiceSummaryRows').innerHTML=service?'<table class="table"><thead><tr><th>Concepto</th><th>Cantidad</th><th>Unidad</th><th>Clave SAT</th></tr></thead><tbody><tr><td>Servicios de facturación</td><td>1</td><td>E48</td><td>84111506</td></tr></tbody></table>':'<table class="table"><thead><tr><th>Pedido</th><th>Fecha venta</th><th>Modalidad</th><th>Productos</th><th>Total</th></tr></thead><tbody>'+invoicePreparedSales.map(s=>'<tr><td>'+escapeMLHtml(platform==='mostrador'?(s.operation_folio||s.sale_id):s.sale_id)+'</td><td>'+escapeMLHtml(formatReportDate(s.sale_date))+'</td><td>'+escapeMLHtml(s.logistics)+'</td><td>'+s.items.length+'</td><td>'+invoiceMoney(s.amount)+'</td></tr>').join('')+'</tbody></table>';
   const now=new Date();const local=new Date(now.getTime()-now.getTimezoneOffset()*60000).toISOString().slice(0,19);
   document.getElementById('invoiceIssuedAt').value=local;
-  document.getElementById('invoicePeriodicity').value='04';
+  document.getElementById('invoicePeriodicity').value=combined?'':'04';
+  document.getElementById('invoiceMonths').value=combined?'':'';
   document.getElementById('invoicePaymentForm').value='31';
   const previousMonth=new Date(now.getFullYear(),now.getMonth()-1,1);
-  document.getElementById('invoiceYear').value=previousMonth.getFullYear();
-  document.getElementById('invoiceMonths').value=String(previousMonth.getMonth()+1).padStart(2,'0');
+  document.getElementById('invoiceYear').value=combined?'':previousMonth.getFullYear();
+  updateInvoiceRecipientMode();
   document.getElementById('invoiceReceiverZip').value=document.getElementById('invoiceIssuerZip').value||'';
   document.getElementById('invoiceConfirmMsg').textContent='';
   ['invoiceIndividualRfc','invoiceIndividualName','invoiceIndividualZip','invoiceIndividualRegime','invoiceIndividualEmail'].forEach(id=>{const el=document.getElementById(id);if(el)el.value='';});
@@ -3872,12 +3901,29 @@ function ensureInvoiceIssuerDefaults(){
 function invoiceFiscalData(){
   ensureInvoiceIssuerDefaults();
   const v=id=>document.getElementById(id)?.value?.trim()||'';
-  const type=window.invoiceType||'global';
-  const d={invoice_type:type,issued_at:new Date(v('invoiceIssuedAt')).toISOString(),issuer_rfc:v('invoiceIssuerRfc').toUpperCase(),issuer_name:v('invoiceIssuerName').toUpperCase(),issuer_regime:v('invoiceIssuerRegime'),issuer_zip:v('invoiceIssuerZip'),payment_method:v('invoicePaymentMethod'),payment_form:v('invoicePaymentForm'),payment_terms:v('invoicePaymentTerms'),payment_reference:v('invoicePaymentReference'),bank:v('invoiceBank'),concept_description:type==='service'?'Servicios de facturación':(v('invoiceConceptDescription')||'Venta'),concept_product_service_key:type==='service'?'84111506':type==='individual'?(v('invoiceIndividualProductKey')||'01010101'):(v('invoiceConceptProductKey')||'01010101'),service_base_amount:type==='service'?Number(v('invoiceServiceBaseAmount')||0):null,cfdi_type:'I'};
-  if(type==='individual'){Object.assign(d,{receiver_rfc:v('invoiceIndividualRfc').toUpperCase(),receiver_name:v('invoiceIndividualName').toUpperCase(),receiver_regime:v('invoiceIndividualRegime'),receiver_zip:v('invoiceIndividualZip'),cfdi_use:v('invoiceIndividualUse'),receiver_email:v('invoiceIndividualEmail')});}
-  else Object.assign(d,{periodicity:['global','service'].includes(type)?v('invoicePeriodicity'):null,months:['global','service'].includes(type)?v('invoiceMonths'):null,year:['global','service'].includes(type)?v('invoiceYear'):null,receiver_rfc:'XAXX010101000',receiver_name:'PUBLICO EN GENERAL',receiver_regime:'616',receiver_zip:v('invoiceReceiverZip')||v('invoiceIssuerZip'),cfdi_use:'S01'});
+  const combined=window.invoiceType==='combined',kind=combined?(document.getElementById('invoiceConceptKind')?.value||'product'):'product';
+  const hasPeriod=!!(v('invoicePeriodicity')||v('invoiceMonths'));
+  const global=window.invoiceType==='global'||(combined&&hasPeriod);
+  const type=combined?(global?(kind==='service'?'service':'global'):'individual'):(window.invoiceType||'global');
+  const service=kind==='service'&&(combined||type==='service');
+  const d={invoice_type:type,concept_kind:service?'service':'product',issued_at:new Date(v('invoiceIssuedAt')).toISOString(),issuer_rfc:v('invoiceIssuerRfc').toUpperCase(),issuer_name:v('invoiceIssuerName').toUpperCase(),issuer_regime:v('invoiceIssuerRegime'),issuer_zip:v('invoiceIssuerZip'),payment_method:v('invoicePaymentMethod'),payment_form:v('invoicePaymentForm'),payment_terms:v('invoicePaymentTerms'),payment_reference:v('invoicePaymentReference'),bank:v('invoiceBank'),concept_description:service?'Servicios de facturación':(global?'Venta':(v('invoiceConceptDescription')||'Venta')),concept_product_service_key:service?'84111506':global?'01010101':(v('invoiceIndividualProductKey')||'01010101'),service_base_amount:service?Number(v('invoiceServiceBaseAmount')||0):null,periodicity:global?v('invoicePeriodicity'):null,months:global?v('invoiceMonths'):null,year:global?v('invoiceYear'):null,cfdi_type:'I'};
+  if(global)Object.assign(d,{receiver_rfc:'XAXX010101000',receiver_name:'PUBLICO EN GENERAL',receiver_regime:'616',receiver_zip:v('invoiceReceiverZip')||v('invoiceIssuerZip'),cfdi_use:'S01'});
+  else Object.assign(d,{receiver_rfc:v('invoiceIndividualRfc').toUpperCase(),receiver_name:v('invoiceIndividualName').toUpperCase(),receiver_regime:v('invoiceIndividualRegime'),receiver_zip:v('invoiceIndividualZip'),cfdi_use:v('invoiceIndividualUse'),receiver_email:v('invoiceIndividualEmail')});
   return d;
 }
+function updateInvoiceRecipientMode(){
+  if(window.invoiceType!=='combined')return;
+  const p=document.getElementById('invoicePeriodicity')?.value||'',m=document.getElementById('invoiceMonths')?.value||'',y=document.getElementById('invoiceYear')?.value||'';
+  const hasP=!!p,hasM=!!m,global=hasP&&hasM;
+  const individualFields=document.getElementById('invoiceIndividualFields'),globalReceiver=document.getElementById('invoiceGlobalReceiverFields');
+  individualFields?.classList.toggle('hidden',global);globalReceiver?.classList.toggle('hidden',!global);
+  const title=document.querySelector('#invoiceSummaryModal h3');if(title)title.textContent=global?'Receptor: Público en General':'Datos fiscales del receptor';
+  const msg=document.getElementById('invoiceConfirmMsg');
+  if(hasP!==hasM){if(msg)msg.textContent='Para una factura global debes seleccionar periodicidad y mes; o deja ambos vacíos para una factura normal.';}
+  else if(global&&!y){if(msg)msg.textContent='Captura también el año para la Información Global.';}
+  else if(msg)msg.textContent='';
+}
+
 function validateInvoiceFiscalData(){
   const d=invoiceFiscalData();
   if(!d.issued_at||isNaN(Date.parse(d.issued_at)))return 'Captura una fecha y hora de expedición válidas.';
@@ -3887,15 +3933,12 @@ function validateInvoiceFiscalData(){
     if(!d.receiver_rfc||!/^([A-ZÑ&]{3,4})\d{6}[A-Z0-9]{3}$/.test(d.receiver_rfc))return 'Captura un RFC válido del receptor.';
     if(!d.receiver_name||!d.receiver_regime||!d.cfdi_use)return 'Completa razón social, régimen fiscal y uso de CFDI del receptor.';
     if(!/^\d{5}$/.test(d.receiver_zip))return 'El código postal fiscal del receptor debe tener cinco dígitos.';
-  }else{
-    if(!/^\d{5}$/.test(d.receiver_zip))return 'Captura el código postal fiscal del establecimiento emisor para el receptor genérico.';
-    if(['global','service'].includes(d.invoice_type)&&(!d.periodicity||!d.months||!d.year))return 'Completa periodicidad, mes y año de la factura.';
-  }
-  if(d.invoice_type==='service'&&(!Number.isFinite(d.service_base_amount)||d.service_base_amount<=0))return 'Captura un importe antes de IVA mayor que cero para el servicio.';
-  if(d.invoice_type==='service'&&(d.concept_description!=='Servicios de facturación'||d.concept_product_service_key!=='84111506'))return 'La factura de servicios debe conservar el concepto y clave SAT predefinidos.';
-  if(d.invoice_type==='global'&&d.concept_description!=='Venta')return 'La descripción del concepto de factura global debe ser Venta.';
-  if(d.invoice_type==='global'&&d.concept_product_service_key!=='01010101')return 'La factura global debe conservar la clave SAT 01010101.';
-  if(d.invoice_type==='individual'&&!/^\d{8}$/.test(d.concept_product_service_key))return 'Selecciona una clave de producto o servicio SAT válida de 8 dígitos.';
+  }else if(!/^\d{5}$/.test(d.receiver_zip))return 'Captura el código postal fiscal del receptor genérico.';
+  if(['global','service'].includes(d.invoice_type)&&(!d.periodicity||!d.months||!d.year))return 'Completa periodicidad, mes y año de la factura global.';
+  if(d.concept_kind==='service'&&(!Number.isFinite(d.service_base_amount)||d.service_base_amount<=0))return 'Captura un importe antes de IVA mayor que cero para el servicio.';
+  if(d.concept_kind==='service'&&(d.concept_description!=='Servicios de facturación'||d.concept_product_service_key!=='84111506'))return 'La factura de servicios debe conservar la clave SAT 84111506.';
+  if(d.invoice_type==='global'&&(d.concept_description!=='Venta'||d.concept_product_service_key!=='01010101'))return 'La factura global de venta debe usar descripción Venta y clave SAT 01010101.';
+  if(d.invoice_type==='individual'&&d.concept_kind!=='service'&&!/^\d{8}$/.test(d.concept_product_service_key))return 'Selecciona una clave de producto o servicio SAT válida de 8 dígitos.';
   return '';
 }
 function openInvoicePrintablePreview(){
@@ -3925,7 +3968,8 @@ async function confirmInvoiceBatch(){
   if(invoiceBusy||!invoicePreparedSales.length)return;
   const btn=document.getElementById('invoiceConfirmBtn'),msg=document.getElementById('invoiceConfirmMsg');invoiceBusy=true;btn.disabled=true;msg.textContent='Guardando factura como PENDIENTE DE TIMBRADO…';
   try{
-    const service=window.invoiceType==='service',marketplace=service?'servicios':document.getElementById('invoiceMarketplace').value;
+    const service=window.invoiceType==='combined'&&document.getElementById('invoiceConceptKind')?.value==='service';
+    const marketplace=service?'servicios':document.getElementById('invoiceMarketplace').value;
     const payload=invoicePreparedSales.map(s=>({sale_id:s.sale_id,sale_date:s.sale_date,source_status:s.source_status,logistics:s.logistics,amount:Number(s.amount.toFixed(2)),currency:s.currency,detail:{...s.detail,items:s.items}}));
     const validation=validateInvoiceFiscalData();if(validation)throw new Error(validation);
     const fiscalData=invoiceFiscalData();
@@ -3933,7 +3977,7 @@ async function confirmInvoiceBatch(){
     const {data,error}=await supa.rpc('confirm_invoice_batch',{p_marketplace:marketplace,p_date_from:service?today:document.getElementById('invoiceFrom').value,p_date_to:service?today:document.getElementById('invoiceTo').value,p_sales:payload,p_invoice_reference:document.getElementById('invoiceReference').value.trim()||null,p_invoice_data:fiscalData});
     if(error)throw error;
     const result=Array.isArray(data)?data[0]:data;
-    msg.textContent=service?'Factura de servicios guardada como PENDIENTE DE TIMBRADO. No se afectó inventario. Folio: '+result.batch_id:`Factura ${window.invoiceType==='individual'?'individual':'global'} guardada. ${result.sales_count} venta(s) bloqueadas como PENDIENTES DE TIMBRADO. Folio: ${result.batch_id}`;
+    msg.textContent=service?'Factura de servicios guardada como PENDIENTE DE TIMBRADO. No se afectó inventario. Folio: '+result.batch_id:`Factura ${fiscalData.invoice_type==='individual'?'individual':'global'} guardada. ${result.sales_count} venta(s) bloqueadas como PENDIENTES DE TIMBRADO. Folio: ${result.batch_id}`;
     invoiceSelectedIds.clear();invoicePreparedSales=[];if(!service)await loadInvoiceSales();
   }catch(e){console.error('CONFIRM INVOICE BATCH',e);msg.textContent='No se pudo confirmar la factura: '+(e.message||e)+'. No se marcaron ventas como facturadas.';}
   finally{invoiceBusy=false;btn.disabled=false;}
