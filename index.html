@@ -424,7 +424,7 @@
       <p id="invoiceSummaryMeta" class="muted"></p>
       <div id="invoiceSummaryMetrics" class="grid" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px"></div>
       <div id="invoiceGlobalFields">
-      <h3>Fecha y datos de la factura global</h3>
+      <h3 id="invoicePeriodFieldsTitle">Fecha y datos de la factura global</h3>
       <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px">
         <label>Fecha y hora de expedición<input id="invoiceIssuedAt" type="datetime-local" step="1"></label>
         <label>Periodicidad<select id="invoicePeriodicity"><option value="01">Diaria</option><option value="02">Semanal</option><option value="03">Quincenal</option><option value="04" selected>Mensual</option></select></label>
@@ -3835,11 +3835,12 @@ function prepareInvoiceBatch(){
   if(window.invoiceType==='service')document.getElementById('invoiceSummaryMeta').textContent='Servicio de facturación · Público en general';
   else if(platform==='mostrador')document.getElementById('invoiceSummaryMeta').textContent=`Ventas de mostrador · ${invoicePreparedSales.length} venta(s) seleccionadas`;
   else document.getElementById('invoiceSummaryMeta').textContent=`${({amazon:'Amazon',mercadolibre:'Mercado Libre',tiktok:'TikTok Shop'})[platform]} · ${invoicePreparedSales.length} pedido(s) seleccionados`;
-  document.getElementById('invoiceGlobalFields')?.classList.toggle('hidden',window.invoiceType!=='global');
+  document.getElementById('invoiceGlobalFields')?.classList.toggle('hidden',!['global','service'].includes(window.invoiceType));
   document.getElementById('invoiceIndividualFields')?.classList.toggle('hidden',window.invoiceType!=='individual');
   document.getElementById('invoiceGlobalReceiverFields')?.classList.toggle('hidden',window.invoiceType==='individual');
   document.querySelector('#invoiceSummaryModal h2').textContent=window.invoiceType==='individual'?'Factura individual':window.invoiceType==='service'?'Factura de servicios de facturación':'Factura global';
   document.querySelector('#invoiceSummaryModal h3').textContent=window.invoiceType==='individual'?'Datos fiscales del receptor · Factura individual':window.invoiceType==='service'?'Datos fiscales del receptor · Público en general':'Fecha y datos de la factura global';
+  const periodTitle=document.getElementById('invoicePeriodFieldsTitle');if(periodTitle)periodTitle.textContent=window.invoiceType==='service'?'Información global del servicio':'Fecha y datos de la factura global';
   document.getElementById('invoiceSummaryMetrics').innerHTML=`<div class="card"><div class="muted">${window.invoiceType==='service'?'Conceptos':'Pedidos'}</div><div class="metric">${invoicePreparedSales.length}</div></div><div class="card"><div class="muted">Importe total con IVA</div><div class="metric">${invoiceMoney(total)} MXN</div></div>`;
   document.getElementById('invoiceConfirmNotice').textContent=window.invoiceType==='service'?'Esta factura registra únicamente el servicio. No bloquea ventas ni modifica inventario.':'La vista previa no procesa ni bloquea ventas. Al confirmar se guardará la factura y las ventas quedarán bloqueadas para evitar duplicados.';
   document.getElementById('invoiceConfirmBtn').textContent=window.invoiceType==='service'?'Guardar factura de servicios':'Guardar factura y bloquear ventas';
@@ -3874,7 +3875,7 @@ function invoiceFiscalData(){
   const type=window.invoiceType||'global';
   const d={invoice_type:type,issued_at:new Date(v('invoiceIssuedAt')).toISOString(),issuer_rfc:v('invoiceIssuerRfc').toUpperCase(),issuer_name:v('invoiceIssuerName').toUpperCase(),issuer_regime:v('invoiceIssuerRegime'),issuer_zip:v('invoiceIssuerZip'),payment_method:v('invoicePaymentMethod'),payment_form:v('invoicePaymentForm'),payment_terms:v('invoicePaymentTerms'),payment_reference:v('invoicePaymentReference'),bank:v('invoiceBank'),concept_description:type==='service'?'Servicios de facturación':(v('invoiceConceptDescription')||'Venta'),concept_product_service_key:type==='service'?'84111506':type==='individual'?(v('invoiceIndividualProductKey')||'01010101'):(v('invoiceConceptProductKey')||'01010101'),service_base_amount:type==='service'?Number(v('invoiceServiceBaseAmount')||0):null,cfdi_type:'I'};
   if(type==='individual'){Object.assign(d,{receiver_rfc:v('invoiceIndividualRfc').toUpperCase(),receiver_name:v('invoiceIndividualName').toUpperCase(),receiver_regime:v('invoiceIndividualRegime'),receiver_zip:v('invoiceIndividualZip'),cfdi_use:v('invoiceIndividualUse'),receiver_email:v('invoiceIndividualEmail')});}
-  else Object.assign(d,{periodicity:type==='global'?v('invoicePeriodicity'):null,months:type==='global'?v('invoiceMonths'):null,year:type==='global'?v('invoiceYear'):null,receiver_rfc:'XAXX010101000',receiver_name:'PUBLICO EN GENERAL',receiver_regime:'616',receiver_zip:v('invoiceReceiverZip')||v('invoiceIssuerZip'),cfdi_use:'S01'});
+  else Object.assign(d,{periodicity:['global','service'].includes(type)?v('invoicePeriodicity'):null,months:['global','service'].includes(type)?v('invoiceMonths'):null,year:['global','service'].includes(type)?v('invoiceYear'):null,receiver_rfc:'XAXX010101000',receiver_name:'PUBLICO EN GENERAL',receiver_regime:'616',receiver_zip:v('invoiceReceiverZip')||v('invoiceIssuerZip'),cfdi_use:'S01'});
   return d;
 }
 function validateInvoiceFiscalData(){
@@ -3888,7 +3889,7 @@ function validateInvoiceFiscalData(){
     if(!/^\d{5}$/.test(d.receiver_zip))return 'El código postal fiscal del receptor debe tener cinco dígitos.';
   }else{
     if(!/^\d{5}$/.test(d.receiver_zip))return 'Captura el código postal fiscal del establecimiento emisor para el receptor genérico.';
-    if(d.invoice_type==='global'&&(!d.periodicity||!d.months||!d.year))return 'Completa periodicidad, mes y año de la factura global.';
+    if(['global','service'].includes(d.invoice_type)&&(!d.periodicity||!d.months||!d.year))return 'Completa periodicidad, mes y año de la factura.';
   }
   if(d.invoice_type==='service'&&(!Number.isFinite(d.service_base_amount)||d.service_base_amount<=0))return 'Captura un importe antes de IVA mayor que cero para el servicio.';
   if(d.invoice_type==='service'&&(d.concept_description!=='Servicios de facturación'||d.concept_product_service_key!=='84111506'))return 'La factura de servicios debe conservar el concepto y clave SAT predefinidos.';
