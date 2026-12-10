@@ -55,6 +55,14 @@
 #mlTestCard>summary{list-style:none}#mlTestCard>summary::-webkit-details-marker{display:none}#mlTestCard>summary:after{content:"＋";float:right;color:#a9b0ba}#mlTestCard[open]>summary:after{content:"−"}
  .dashboard-tabs{display:flex;flex-direction:column;gap:10px;width:100%;margin-top:14px}.dashboard-tabs button{width:100%;min-height:48px;text-align:left;justify-content:flex-start;padding:13px 16px;white-space:normal}.full-inbound-table-wrap{overflow-x:auto;margin-top:12px}.full-inbound-table{min-width:760px;width:100%;border-collapse:collapse}.full-inbound-table th,.full-inbound-table td{padding:9px;border-bottom:1px solid var(--line);text-align:left}.full-inbound-summary{display:flex;gap:12px;flex-wrap:wrap}.full-inbound-summary .status{flex:1;min-width:140px} @media(max-width:700px){.dashboard-tabs{display:flex;flex-direction:column}.dashboard-tabs button{width:100%;min-width:0;flex:none}}
 
+.invoice-recent-batches{margin:12px 0 16px;padding:14px;background:linear-gradient(180deg,#202833,#151a21);border:1px solid #526071;border-left:4px solid #f7c873;border-radius:13px;box-shadow:0 8px 20px rgba(0,0,0,.2)}
+.invoice-recent-batches-head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:10px}
+.invoice-recent-batches-head button{flex:0 0 auto;white-space:nowrap}
+.invoice-recent-batches-list{max-height:340px;overflow:auto;overscroll-behavior:contain}
+.invoice-recent-batches-list:empty:before{content:"Cargando lotes confirmados…";display:block;padding:10px;color:var(--muted);font-size:13px}
+.invoice-recent-batches-list .table{margin-top:0}
+@media(max-width:700px){.invoice-recent-batches{padding:11px}.invoice-recent-batches-head{align-items:flex-start}.invoice-recent-batches-head h3{font-size:16px}.invoice-recent-batches-head button{font-size:11px;padding:7px 8px}.invoice-recent-batches-list{max-height:280px}}
+
 /* Invoice details modal: clean alignment and responsive layout */
 #invoiceSummaryModal{padding:22px!important;backdrop-filter:blur(5px)}
 #invoiceSummaryModal>.card{width:min(1040px,100%)!important;max-height:92vh!important;overflow:auto!important;padding:24px!important;border-radius:18px!important;background:linear-gradient(180deg,#1b2027,#12161b)!important}
@@ -393,6 +401,14 @@
   </div>
   <div id="invoiceSalesMsg" class="status" role="status"></div>
   <div id="invoiceSalesMetrics" class="grid" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:10px 0"></div>
+  <section class="invoice-recent-batches" aria-label="Lotes confirmados recientemente">
+    <div class="invoice-recent-batches-head">
+      <div><h3 style="margin:0">Lotes confirmados recientemente</h3><p class="muted" style="margin:4px 0 0">Consulta tus lotes sin recorrer las ventas disponibles.</p></div>
+      <button type="button" class="ghost" onclick="loadInvoiceBatchHistory()">↻ Actualizar lotes</button>
+    </div>
+    <div id="invoiceBatchHistory" class="invoice-recent-batches-list"></div>
+    <div id="invoiceSandboxValidationMsg" class="status" role="status" style="margin-top:10px"></div>
+  </section>
   <div class="card" style="margin:12px 0;padding:12px">
     <b>Tipo de factura</b>
     <div class="row" style="margin-top:8px">
@@ -424,9 +440,7 @@
       <div class="row" style="justify-content:flex-end;margin-top:12px"><button type="button" class="ghost" onclick="closeInvoiceBulkSelect()">Cancelar</button><button type="button" onclick="applyInvoiceBulkSelect()">Seleccionar pedidos</button></div>
     </div>
   </div>
-  <h3 style="margin-top:22px">Lotes confirmados recientemente</h3>
-  <div id="invoiceBatchHistory" style="overflow:auto"></div>
-  <div id="invoiceSandboxValidationMsg" class="status" role="status" style="margin-top:10px"></div>
+
   <div id="invoiceSummaryModal" class="hidden" style="position:fixed;inset:0;z-index:10020;background:rgba(0,0,0,.72);display:flex;align-items:center;justify-content:center;padding:14px">
     <div class="card" style="width:min(900px,100%);max-height:90vh;overflow:auto;background:var(--panel);box-shadow:var(--shadow)">
       <div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">Detalles Factura</h2><button class="ghost" onclick="closeInvoiceSummary()">Cerrar</button></div>
