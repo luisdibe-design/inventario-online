@@ -367,7 +367,7 @@
     </label>
     <label style="flex:1;min-width:150px">Desde<input id="invoiceFrom" type="date"></label>
     <label style="flex:1;min-width:150px">Hasta<input id="invoiceTo" type="date"></label>
-    <button type="button" id="invoiceLoadBtn" onclick="loadInvoiceSales()">Consultar ventas</button>
+    <button type="button" id="invoiceLoadBtn" onclick="forceInvoiceQuery()">Consultar ventas</button>
   </div>
   <div id="counterSalesPanel" class="card" style="margin:12px 0">
     <div class="row" style="justify-content:space-between;align-items:center"><h3 style="margin:0">Ventas de mostrador</h3><button type="button" onclick="openCounterSaleModal()">＋ Registrar venta</button></div>
@@ -1051,6 +1051,17 @@ document.addEventListener('DOMContentLoaded',()=>{
   if(to&&!to.value)to.value=invoiceLocalDate(now);
 });
 
+function forceInvoiceQuery(){
+  const from=document.getElementById('invoiceFrom'),to=document.getElementById('invoiceTo');
+  const now=new Date(),first=new Date(now.getFullYear(),now.getMonth(),1);
+  if(from&&!from.value)from.value=invoiceLocalDate(first);
+  if(to&&!to.value)to.value=invoiceLocalDate(now);
+  const msg=document.getElementById('invoiceSalesMsg');
+  if(msg)msg.textContent='Iniciando consulta…';
+  const out=document.getElementById('invoiceSalesTable');
+  if(out)out.innerHTML='<div class="status">Consultando ventas…</div>';
+  return loadInvoiceSales();
+}
 function openInvoicingScreen(){forceOpenInvoiceScreen();}
 function forceOpenInvoiceScreen(){
   const ids=['dashboard','amazonMappings','amazonAlerts','cancellations','fullInbound','products','move','suppliers','kits','mlListings','users','reports','invoicing','invoiceArchive','returns'];
@@ -1064,11 +1075,11 @@ function forceOpenInvoiceScreen(){
   try{localStorage.setItem('inventarioLastScreen','invoicing');sessionStorage.setItem('inventarioLastScreen','invoicing');history.replaceState(null,'','#invoicing');}catch(e){}
   const from=document.getElementById('invoiceFrom'),to=document.getElementById('invoiceTo');
   const now=new Date(),first=new Date(now.getFullYear(),now.getMonth(),1);
-  if(from&&!from.value)from.value=invoiceLocalDate(first);
-  if(to&&!to.value)to.value=invoiceLocalDate(now);
+  if(from)from.value=invoiceLocalDate(first);
+  if(to)to.value=invoiceLocalDate(now);
   const msg=document.getElementById('invoiceSalesMsg');
-  if(msg)msg.textContent='Abriendo Facturación de ventas…';
-  try{toggleCounterSalesPanel();loadInvoiceSales();}
+  if(msg)msg.textContent='Facturación abierta. Consultando ventas…';
+  try{toggleCounterSalesPanel();forceInvoiceQuery();}
   catch(e){console.error('FORCE_OPEN_INVOICE_SCREEN',e);if(msg)msg.textContent='La pantalla abrió, pero ocurrió un error al cargar las ventas: '+(e?.message||e);}
 }
 function tab(id){
