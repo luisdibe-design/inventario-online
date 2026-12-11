@@ -3516,13 +3516,7 @@ async function confirmFullInboundDeductions(){
  const bbTotal=bb.reduce((a,x)=>a+x.quantity,0),odTotal=od.reduce((a,x)=>a+x.quantity,0);
  if(!bb.length&&!od.length){alert('No hay descuentos elegibles. Todos los productos están omitidos o no requieren salida.');return}
  const omitted=(frozen.skipped||[]).length;
- if(!confirm(`CONFIRMAR DESCUENTO DEL ENVÍO FULL #${shipment}
-
-Bikebeat: ${bbTotal} piezas en ${bb.length} SKU(s)
-ODKL: ${odTotal} piezas en ${od.length} SKU(s)
-Productos omitidos: ${omitted}
-
-Se crearán movimientos de salida en las bases correspondientes. Los SKU repetidos ya están acumulados y este envío no podrá descontarse dos veces. ¿Continuar?`))return;
+ if(!confirm('CONFIRMAR DESCUENTO DEL ENVÍO FULL #'+shipment+'\n\nBikebeat: '+bbTotal+' piezas en '+bb.length+' SKU(s)\nODKL: '+odTotal+' piezas en '+od.length+' SKU(s)\nProductos omitidos: '+omitted+'\n\nSe crearán movimientos de salida en las bases correspondientes. Los SKU repetidos ya están acumulados y este envío no podrá descontarse dos veces. ¿Continuar?'))return;
  localStorage.setItem(key,JSON.stringify(frozen));
  const btn=document.getElementById('fullInboundApplyBtn');btn.disabled=true;const status=document.getElementById('fullInboundInventoryStatus');
  try{
