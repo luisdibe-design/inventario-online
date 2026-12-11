@@ -244,7 +244,7 @@
 <div class="screen-nav"><button type="button" class="ghost" onclick="tab('dashboard')">← Dashboard</button></div>
 <h2>Consulta de envío Full entrante · Solo lectura <span class="base-screen-label" data-base-label></span></h2>
 <p class="muted">Sube el PDF de preparación de Mercado Libre Full. Se extraen los productos y cantidades sin modificar existencias, movimientos ni publicaciones.</p>
-<div class="row" style="align-items:end"><label style="flex:1">Archivo PDF del envío<input id="fullInboundPdf" type="file" accept="application/pdf,.pdf"></label><button type="button" id="fullInboundParseBtn" onclick="parseFullInboundPdf()">Leer PDF</button></div>
+<div class="row" style="align-items:end"><label style="flex:1">Archivo PDF del envío<input id="fullInboundPdf" type="file" accept="application/pdf,.pdf"></label><button type="button" id="fullInboundParseBtn" onclick="window.parseFullInboundPdf ? window.parseFullInboundPdf() : (document.getElementById('fullInboundStatus').textContent='No se pudo iniciar el lector PDF. Recarga la página e inténtalo de nuevo.')">Leer PDF</button></div>
 <div id="fullInboundStatus" class="status" role="status">Selecciona el PDF de tu envío Full.</div>
 <div id="fullInboundSummary" class="full-inbound-summary"></div>
 <div class="status" style="margin-top:10px">La comparación consulta ambas bases. Se propone descontar primero de Bikebeat y completar con ODKL. La consulta y el cálculo no modifican existencias ni movimientos.</div>
@@ -3259,14 +3259,41 @@ let fullInboundSkipped=[];
 let fullInboundMeta={shipment:'',products:0,units:0};
 const fullInboundMappingSearches={};
 let fullInboundMappings={};
+async function ensureFullInboundPdfJs(){
+ if(window.pdfjsLib)return window.pdfjsLib;
+ const sources=[
+  'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js',
+  'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js'
+ ];
+ let lastError=null;
+ for(const src of sources){
+  try{
+   await new Promise((resolve,reject)=>{
+    const script=document.createElement('script');
+    script.src=src;script.async=true;
+    script.onload=resolve;script.onerror=()=>reject(new Error('No se pudo cargar '+src));
+    document.head.appendChild(script);
+   });
+   if(window.pdfjsLib){
+    window.pdfjsLib.GlobalWorkerOptions.workerSrc=src.includes('jsdelivr')
+     ?'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js'
+     :'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    return window.pdfjsLib;
+   }
+   throw new Error('La biblioteca PDF se descargó, pero no quedó disponible.');
+  }catch(e){lastError=e}
+ }
+ throw new Error('No se pudo cargar el lector PDF desde los servidores disponibles. Revisa la conexión o bloqueadores del navegador. '+(lastError?.message||''));
+}
 async function parseFullInboundPdf(){
  const input=document.getElementById('fullInboundPdf'),status=document.getElementById('fullInboundStatus'),btn=document.getElementById('fullInboundParseBtn');
  const file=input?.files?.[0]; if(!file){status.textContent='Selecciona primero el PDF del envío.';return}
- if(!window.pdfjsLib){status.textContent='No se pudo cargar el lector PDF. Revisa tu conexión e inténtalo de nuevo.';return}
- btn.disabled=true;status.textContent='Leyendo PDF y extrayendo productos…';
+ btn.disabled=true;status.textContent='Preparando lector PDF…';
  try{
+  const pdfjs=await ensureFullInboundPdfJs();
+  status.textContent='Leyendo PDF y extrayendo productos…';
   const data=new Uint8Array(await file.arrayBuffer());
-  const pdf=await pdfjsLib.getDocument({data}).promise;
+  const pdf=await pdfjs.getDocument({data}).promise;
   let allLines=[];
   for(let p=1;p<=pdf.numPages;p++){
    const page=await pdf.getPage(p),content=await page.getTextContent();
@@ -3330,6 +3357,8 @@ async function parseFullInboundPdf(){
  }catch(e){console.error(e);status.textContent='No se pudo leer el PDF: '+(e?.message||String(e))}
  finally{btn.disabled=false}
 }
+window.parseFullInboundPdf=parseFullInboundPdf;
+
 async function loadFullInboundMappings(){
  const client=dbClients.bikebeat;
  let session=(await client.auth.getSession()).data?.session;
