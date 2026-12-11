@@ -244,7 +244,7 @@
 <div class="screen-nav"><button type="button" class="ghost" onclick="tab('dashboard')">← Dashboard</button></div>
 <h2>Consulta de envío Full entrante · Solo lectura <span class="base-screen-label" data-base-label></span></h2>
 <p class="muted">Sube el PDF de preparación de Mercado Libre Full. Se extraen los productos y cantidades sin modificar existencias, movimientos ni publicaciones.</p>
-<div class="row" style="align-items:end"><label style="flex:1">Archivo PDF del envío<input id="fullInboundPdf" type="file" accept="application/pdf,.pdf"></label><button type="button" id="fullInboundParseBtn" onclick="parseFullInboundPdf()">Leer PDF</button></div>
+<div class="row" style="align-items:end"><label style="flex:1">Archivo PDF del envío<input id="fullInboundPdf" type="file" accept="application/pdf,.pdf"></label><button type="button" id="fullInboundParseBtn" onclick="try{if(typeof parseFullInboundPdf==='function'){parseFullInboundPdf()}else{document.getElementById('fullInboundStatus').textContent='Diagnóstico: la función parseFullInboundPdf no se cargó. Es probable que exista un error JavaScript anterior en esta página.'}}catch(e){document.getElementById('fullInboundStatus').textContent='Error al iniciar lectura: '+(e?.message||e)}">Leer PDF</button></div>
 <div id="fullInboundStatus" class="status" role="status">Selecciona el PDF de tu envío Full.</div>
 <div id="fullInboundSummary" class="full-inbound-summary"></div>
 <div class="status" style="margin-top:10px">La comparación consulta ambas bases. Se propone descontar primero de Bikebeat y completar con ODKL. La consulta y el cálculo no modifican existencias ni movimientos.</div>
