@@ -4389,15 +4389,20 @@ async function loadInvoiceBatchHistory(){
     if(errorMsg)errorMsg.textContent='';
     const relevantBatchIds=new Set((data||[]).map(b=>b.id));
     const latestStamp=(stamps||[]).find(x=>relevantBatchIds.has(x.batch_id));
-    if(errorMsg&&latestStamp?.stamp_status==='ERROR'&&latestStamp.provider_message){
+    const latestValidation=(validations||[]).find(x=>relevantBatchIds.has(x.batch_id));
+    if(errorMsg&&latestValidation&&latestValidation.validation_status!=='VALIDATED'&&latestValidation.provider_message){
+      const creditHint=String(latestValidation.provider_code)==='601'?' La cuenta de FacturaDigital no tiene créditos suficientes; revisa el saldo con el proveedor antes de volver a validar.':' Revisa el mensaje del proveedor y corrige la causa antes de repetir la validación.';
+      errorMsg.textContent='VALIDACIÓN SANDBOX RECHAZADA · Código '+(latestValidation.provider_code||'—')+' · '+latestValidation.provider_message+creditHint+' · El lote sigue PENDIENTE DE TIMBRADO; no se emitió un CFDI ni se modificó el inventario.';
+    }else if(errorMsg&&latestStamp?.stamp_status==='ERROR'&&latestStamp.provider_message){
       errorMsg.textContent='FACTURA DIGITAL RECHAZÓ EL TIMBRADO · Código '+(latestStamp.provider_code||'—')+' · '+latestStamp.provider_message+' · No se generó un timbre confirmado. Corrige el dato indicado antes de volver a intentar.';
     }else if(errorMsg&&latestStamp?.stamp_status==='STAMPED'&&latestStamp.uuid_cfdi){
       errorMsg.textContent='TIMBRADO SANDBOX CORRECTO · UUID '+latestStamp.uuid_cfdi+' · Serie '+(latestStamp.series||'TEST')+' · Folio '+(latestStamp.folio||'1')+'. SIN VALIDEZ FISCAL. El lote continúa pendiente para producción.';
     }
     out.innerHTML=!data?.length?'<p class="muted">Todavía no hay lotes confirmados.</p>':'<table class="table"><thead><tr><th>Fecha de confirmación</th><th>Marketplace</th><th>Periodo</th><th>Ventas</th><th>Total</th><th>Folio factura</th><th>Estado</th><th>Validación XML</th><th>Archivo / Prueba</th></tr></thead><tbody>'+data.map(b=>{
       const v=latest.get(b.id),st=stampMap.get(b.id),m=v?.xml_metadata||{},em=m.emisor||{},re=m.receptor||{};
-      const validation=v?(v.validation_status==='VALIDATED'?'VALIDADO EN SANDBOX':'OBSERVACIONES · '+escapeMLHtml(v.provider_code||'')):'SIN VALIDAR';
-      const details=v?.validation_status==='VALIDATED'?'XML '+(v.xml_bytes||0)+' bytes · Emisor '+escapeMLHtml(em.rfc||'—')+' · Receptor '+escapeMLHtml(re.rfc||'—')+' · Total '+escapeMLHtml(m.total||'—')+' · '+(m.conceptos_count||0)+' conceptos':'';
+      const validation=v?(v.validation_status==='VALIDATED'?'VALIDADO EN SANDBOX':(v.validation_status==='REJECTED'?'RECHAZADO':'OBSERVACIONES')+' · Código '+escapeMLHtml(v.provider_code||'—')):'SIN VALIDAR';
+      const rejectionHint=String(v?.provider_code)==='601'?'Cuenta de FacturaDigital sin créditos suficientes. Revisa el saldo con el proveedor antes de volver a validar.':'Revisa el mensaje del proveedor antes de volver a validar.';
+      const details=v?.validation_status==='VALIDATED'?'XML '+(v.xml_bytes||0)+' bytes · Emisor '+escapeMLHtml(em.rfc||'—')+' · Receptor '+escapeMLHtml(re.rfc||'—')+' · Total '+escapeMLHtml(m.total||'—')+' · '+(m.conceptos_count||0)+' conceptos':(v?.provider_message?'FacturaDigital: '+escapeMLHtml(v.provider_message)+' · '+escapeMLHtml(rejectionHint):'');
       let files='';
       if(st?.stamp_status==='STAMPED'){
         files='<button type="button" class="ghost" onclick="downloadInvoiceSandboxXml(\''+st.id+'\')">Descargar XML timbrado</button>'+(st.pdf_url?'<br><button type="button" class="ghost" onclick="openInvoiceSandboxPdf(\''+st.id+'\')">Abrir PDF timbrado</button>':'')+(st.xml_url?'<br><button type="button" class="ghost" onclick="openInvoiceSandboxProviderXml(\''+st.id+'\')">Abrir XML proveedor</button>':'');
