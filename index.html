@@ -4192,7 +4192,33 @@ async function validateInvoiceBatchWithSandbox(batchId,button){
       if(msg)msg.textContent='VALIDACIÓN SANDBOX CORRECTA · XML guardado · '+(data.batch?.sales_count||0)+' ventas · '+invoiceMoney(data.batch?.total_amount||0)+' MXN · Emisor '+(em.rfc||'—')+' · Receptor '+(re.rfc||'—')+' · Total '+(m.total||'—')+' · '+(m.conceptos_count||0)+' conceptos. No se consumió crédito.';
     }else if(msg)msg.textContent='FACTURA DIGITAL REPORTÓ OBSERVACIONES · Código '+(data?.provider_code??'—')+' · '+(data?.message||data?.error||'Error sin detalle');
     await loadInvoiceBatchHistory();
-  }catch(e){console.error(e);if(msg)msg.textContent='No se pudo completar la validación: '+(e?.message||e)+'. El lote permanece sin cambios.';}
+  }catch(e){
+    console.error('FACTURADIGITAL SANDBOX VALIDATION',e);
+    let providerError=null;
+    try{
+      if(e?.context?.json)providerError=await e.context.json();
+      else if(e?.context&&typeof e.context==='object')providerError=e.context;
+    }catch(parseError){console.warn('No se pudo leer el detalle HTTP de Factura Digital',parseError);}
+    const details=providerError?.details||providerError?.data||providerError?.error||providerError;
+    const providerCode=details?.provider_code??details?.code??providerError?.provider_code??providerError?.code;
+    const providerMessage=details?.provider_message||details?.message||details?.error_description||providerError?.provider_message||providerError?.message;
+    const httpStatus=e?.context?.status||e?.status||'—';
+    const codeText=providerCode!==undefined&&providerCode!==null?'Código proveedor '+providerCode:'Código proveedor no disponible';
+    let explanation='';
+    if(String(providerCode)==='601'){
+      explanation='La cuenta de FacturaDigital no tiene créditos suficientes para procesar esta solicitud. Revisa el saldo de la cuenta o consulta al proveedor antes de volver a validar.';
+    }else if(providerCode!==undefined&&providerCode!==null){
+      explanation='FacturaDigital devolvió un rechazo del proveedor. Revisa el mensaje original y corrige la causa indicada antes de repetir la validación.';
+    }
+    if(msg){
+      if(providerMessage){
+        msg.textContent='VALIDACIÓN SANDBOX NO COMPLETADA · '+codeText+' · HTTP '+httpStatus+'. Mensaje de FacturaDigital: '+providerMessage+(explanation?' · Qué significa: '+explanation:'')+' · El lote sigue PENDIENTE DE TIMBRADO. No se emitió un CFDI ni se modificó el inventario.';
+      }else{
+        msg.textContent='ERROR DE COMUNICACIÓN / PROCESAMIENTO · HTTP '+httpStatus+' · '+(e?.message||String(e))+' · No se recibió un detalle legible del proveedor. El lote sigue PENDIENTE DE TIMBRADO; no se emitió un CFDI ni se modificó el inventario.';
+      }
+    }
+    await loadInvoiceBatchHistory();
+  }
   finally{if(button){button.disabled=false;button.textContent=oldText||'Validar en Sandbox';}}
 }
 async function stampInvoiceBatchSandbox(batchId,button){
