@@ -567,6 +567,8 @@
 </div></div>
 <script>
 let supa=null, user=null, profile=null, loginPassword='';
+// Contraseñas disponibles solo en memoria para autenticar cada base sin cerrar la sesión actual.
+const basePasswords={bikebeat:null,odkl:null};
 const BASES={
   bikebeat:{name:'Bikebeat',url:'https://iavhoqezxcfdefbyspmq.supabase.co',key:'sb_publishable_qrChonfNK50DrDCisAOcYw_AXAkfbVU'},
   odkl:{name:'ODKL',url:'https://yqoixzjoehxsozrxaktb.supabase.co',key:'sb_publishable_H2mh22xxHW6xy_YRIDvBLA_qvaK7fGD'}
@@ -578,30 +580,43 @@ const dbClients={bikebeat:window.supabase.createClient(BASES.bikebeat.url,BASES.
 supa=dbClients[activeBaseKey];
 function selectBaseFromLogin(){const v=document.getElementById('baseSelect')?.value;if(!v||!BASES[v])return;activeBaseKey=v;localStorage.setItem('inventarioBase',v);location.reload()}
 async function switchBase(){
-  // Conservar la pantalla desde la que se pulsa Cambiar base (especialmente Productos).
+  // Conservar la pantalla desde la que se pulsa Cambiar base.
   const screenIds=['dashboard','products','move','suppliers','reports','returns','users','mlListings','kits','fullInbound'];
   const returnToScreen=screenIds.find(id=>{const el=document.getElementById(id);return el&&!el.classList.contains('hidden')})||'dashboard';
   const next=activeBaseKey==='bikebeat'?'odkl':'bikebeat';
   const msg=document.getElementById('baseBadge');
-  const oldKey=activeBaseKey;
-  const oldSupa=supa;
-  if(msg)msg.textContent='Cambiando a '+BASES[next].name+'…';
+  const oldKey=activeBaseKey,oldSupa=supa,oldUser=user,oldProfile=profile;
+  if(msg)msg.textContent='Conectando con '+BASES[next].name+'…';
   try{
-    const target=dbClients[next];
+    const target=dbClients[next],expectedEmail=String(oldUser?.email||'').trim().toLowerCase();
     let session=(await target.auth.getSession()).data?.session;
+    // No reutilizar accidentalmente una sesión guardada de otra cuenta.
+    if(session?.user&&String(session.user.email||'').trim().toLowerCase()!==expectedEmail){
+      await target.auth.signOut();
+      session=null;
+    }
     if(!session?.user){
-      const r=await target.auth.signInWithPassword({email:user?.email,password:loginPassword});
-      if(r.error||!r.data?.session)throw new Error(r.error?.message||'No se pudo abrir la otra base.');
-      session=r.data.session;
+      let password=basePasswords[next]||loginPassword;
+      let auth=await target.auth.signInWithPassword({email:oldUser.email,password});
+      if(auth.error){
+        const alternate=window.prompt('La sesión de '+BASES[next].name+' necesita validación. Escribe la contraseña de esa base. Tu sesión actual seguirá abierta.');
+        if(alternate===null)throw new Error('Cambio cancelado. Tu sesión actual permanece abierta.');
+        if(!alternate)throw new Error('No se capturó una contraseña.');
+        auth=await target.auth.signInWithPassword({email:oldUser.email,password:alternate});
+        if(auth.error)throw new Error('ODKL rechazó la contraseña: '+auth.error.message);
+        password=alternate;
+      }
+      if(auth.error||!auth.data?.session)throw new Error(auth.error?.message||'No se pudo abrir la otra base.');
+      session=auth.data.session;
+      basePasswords[next]=password;
     }
     activeBaseKey=next;
     localStorage.setItem('inventarioBase',next);
-    // La lista de proveedores pertenece a cada base; nunca reutilizar la caché de la base anterior.
     quickProveedores=[];
     quickProveedoresBaseKey=null;
     supa=target;
     user=session.user;
-    let pr=await supa.from('profiles').select('*').eq('id',user.id).single();
+    const pr=await supa.from('profiles').select('*').eq('id',user.id).single();
     if(pr.error)throw pr.error;
     profile=pr.data;
     if(profile?.active===false)throw new Error('Este usuario está desactivado en '+BASES[next].name+'.');
@@ -610,11 +625,11 @@ async function switchBase(){
     updateBaseLabels();
     await loadParties();
     await dash();
-    // Volver a la misma pantalla tras actualizar la base; tab() recarga sus datos.
     tab(returnToScreen);
   }catch(err){
     console.error('SWITCH_BASE_ERROR',err);
-    activeBaseKey=oldKey;supa=oldSupa;localStorage.setItem('inventarioBase',oldKey);
+    activeBaseKey=oldKey;supa=oldSupa;user=oldUser;profile=oldProfile;
+    localStorage.setItem('inventarioBase',oldKey);
     if(msg)msg.textContent='Base '+activeBaseName()+' · Cambiar base';
     updateBaseLabels();
     alert('No se pudo cambiar a '+BASES[next].name+': '+(err?.message||err));
@@ -636,15 +651,16 @@ function activeBaseName(){return BASES[activeBaseKey]?.name||activeBaseKey}
 function otherBaseKey(){return activeBaseKey==='bikebeat'?'odkl':'bikebeat'}
 function normalizePartyName(v){return String(v||'').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'')}
 async function getTransferClient(){
-  const targetKey=otherBaseKey(), client=dbClients[targetKey];
-  const existing=await client.auth.getSession();
-  if(existing.data?.session?.user)return {client,targetKey,session:existing.data.session};
-  const email=user?.email||document.getElementById('email')?.value.trim();
-  if(email&&loginPassword){
-    const r=await client.auth.signInWithPassword({email,password:loginPassword});
-    if(!r.error&&r.data?.session)return {client,targetKey,session:r.data.session};
+  const targetKey=otherBaseKey(),client=dbClients[targetKey],email=user?.email||document.getElementById('email')?.value.trim();
+  const existing=await client.auth.getSession(),session=existing.data?.session;
+  if(session?.user&&String(session.user.email||'').toLowerCase()===String(email||'').toLowerCase())return {client,targetKey,session};
+  if(session?.user)await client.auth.signOut();
+  const password=basePasswords[targetKey]||loginPassword;
+  if(email&&password){
+    const r=await client.auth.signInWithPassword({email,password});
+    if(!r.error&&r.data?.session){basePasswords[targetKey]=password;return {client,targetKey,session:r.data.session};}
   }
-  throw new Error(`La sesión de ${BASES[targetKey].name} no está disponible. Vuelve a iniciar sesión una sola vez en esa base para reactivarla.`);
+  throw new Error(`La sesión de ${BASES[targetKey].name} no está disponible. Cambia a esa base e introduce su contraseña para reactivarla.`);
 }
 function kitComponentConfig(product){
   if(!product || typeof product!=='object') return null;
@@ -1144,7 +1160,7 @@ function tab(id){
 }
 
 document.addEventListener('DOMContentLoaded',()=>{['email','password'].forEach(id=>{const el=document.getElementById(id);el?.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();login()}})});});
-async function login(){const emailEl=document.getElementById('email'),passwordEl=document.getElementById('password'),msg=document.getElementById('loginMsg');if(!supa)return msg.textContent='Configura primero Supabase.';const e=emailEl.value.trim(),pw=passwordEl.value;loginPassword=pw;if(!e||!pw){msg.textContent='Escribe tu correo y contraseña.';return}msg.textContent='Conectando con Supabase…';try{const result=await Promise.race([supa.auth.signInWithPassword({email:e,password:pw}),new Promise((_,rej)=>setTimeout(()=>rej(new Error('TIMEOUT')),15000))]);const {data,error}=result;if(error){msg.textContent=(error.code?error.code+': ':'')+error.message;return}if(!data?.user){msg.textContent='No se recibió un usuario válido.';return}msg.textContent='Acceso correcto. Cargando…';await start(data.user)}catch(err){console.error('LOGIN_ERROR',err);if(err?.message==='TIMEOUT'){msg.textContent='No responde el servidor de acceso. Verificando conexión…'}else{msg.textContent='Error de conexión. Verificando Supabase…'}try{const r=await fetch(CFG.url+'/auth/v1/settings',{headers:{apikey:CFG.key}});if(r.ok){msg.textContent='Supabase responde correctamente. El problema está en el inicio de sesión; revisa correo/contraseña.'}else{msg.textContent='Supabase respondió HTTP '+r.status+'. Abre la app de nuevo e inténtalo.'}}catch(testErr){console.error('SUPABASE_NETWORK_TEST',testErr);msg.textContent='No se puede conectar con Supabase desde este navegador. Prueba con datos móviles u otro navegador y desactiva VPN/bloqueadores.'}}}
+async function login(){const emailEl=document.getElementById('email'),passwordEl=document.getElementById('password'),msg=document.getElementById('loginMsg');if(!supa)return msg.textContent='Configura primero Supabase.';const e=emailEl.value.trim(),pw=passwordEl.value;loginPassword=pw;basePasswords[activeBaseKey]=pw;if(!e||!pw){msg.textContent='Escribe tu correo y contraseña.';return}msg.textContent='Conectando con Supabase…';try{const result=await Promise.race([supa.auth.signInWithPassword({email:e,password:pw}),new Promise((_,rej)=>setTimeout(()=>rej(new Error('TIMEOUT')),15000))]);const {data,error}=result;if(error){msg.textContent=(error.code?error.code+': ':'')+error.message;return}if(!data?.user){msg.textContent='No se recibió un usuario válido.';return}msg.textContent='Acceso correcto. Cargando…';await start(data.user)}catch(err){console.error('LOGIN_ERROR',err);if(err?.message==='TIMEOUT'){msg.textContent='No responde el servidor de acceso. Verificando conexión…'}else{msg.textContent='Error de conexión. Verificando Supabase…'}try{const r=await fetch(CFG.url+'/auth/v1/settings',{headers:{apikey:CFG.key}});if(r.ok){msg.textContent='Supabase responde correctamente. El problema está en el inicio de sesión; revisa correo/contraseña.'}else{msg.textContent='Supabase respondió HTTP '+r.status+'. Abre la app de nuevo e inténtalo.'}}catch(testErr){console.error('SUPABASE_NETWORK_TEST',testErr);msg.textContent='No se puede conectar con Supabase desde este navegador. Prueba con datos móviles u otro navegador y desactiva VPN/bloqueadores.'}}}
 async function signup(){const emailEl=document.getElementById('email'),passwordEl=document.getElementById('password'),msg=document.getElementById('loginMsg');const e=emailEl.value.trim(),pw=passwordEl.value;loginPassword=pw;if(!e||!pw){msg.textContent='Para crear la cuenta escribe correo y contraseña.';return}if(pw.length<6){msg.textContent='La contraseña debe tener al menos 6 caracteres.';return}msg.textContent='Creando cuenta…';const {data,error}=await supa.auth.signUp({email:e,password:pw,options:{data:{full_name:e.split('@')[0]},emailRedirectTo:location.origin+'/'}});if(error){msg.textContent=error.message;return}if(data.session&&data.user){msg.textContent='Cuenta creada. Entrando…';await start(data.user)}else{msg.textContent='Cuenta creada. Revisa tu correo para confirmar la cuenta y después entra.'}}
 function showResetScreen(){const login=document.getElementById('login'),screen=document.getElementById('resetScreen'),source=document.getElementById('email'),target=document.getElementById('resetEmail'),msg=document.getElementById('resetMsg');if(source?.value.trim())target.value=source.value.trim();if(msg)msg.textContent='';login.classList.add('hidden');screen.classList.remove('hidden');setTimeout(()=>target?.focus({preventScroll:true}),50)}
 function backToLogin(){document.getElementById('resetScreen')?.classList.add('hidden');document.getElementById('login')?.classList.remove('hidden');const msg=document.getElementById('loginMsg');if(msg)msg.textContent='';}
