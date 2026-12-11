@@ -3105,8 +3105,7 @@ async function previewMercadoLibreVariants(){
   if(!btn||!status||!out||!field)return;
   if(typeof isAdminSession!=='function'||!isAdminSession()){status.textContent='Solo un administrador puede consultar variantes.';return}
   if(typeof activeBaseKey!=='undefined'&&activeBaseKey!=='bikebeat'){status.textContent='Cambia a la base Bikebeat para consultar la cuenta conectada de Mercado Libre.';return}
-  const raw=field.value.split(/[
-,;\s]+/).map(x=>x.trim()).filter(Boolean);
+  const raw=field.value.split(/[\n,;\s]+/).map(x=>x.trim()).filter(Boolean);
   const ids=[...new Set(raw)];
   const valid=ids.filter(x=>/^MLM\d+$/.test(x)||/^\d{10}$/.test(x));
   const invalid=ids.filter(x=>!valid.includes(x));
