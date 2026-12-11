@@ -3222,13 +3222,7 @@ async function runMercadoLibreSingleSyncTest(){
   if(!btn||!status)return;
   if(typeof isAdminSession!=='function'||!isAdminSession()){status.textContent='Solo un administrador puede ejecutar esta prueba.';return}
   if(typeof activeBaseKey!=='undefined'&&activeBaseKey!=='bikebeat'){status.textContent='Cambia a la base Bikebeat.';return}
-  const accepted=confirm('AUTORIZACIÓN DE CAMBIO REAL
-
-Se actualizará únicamente la publicación MLM2983247363 (SKU 3DLLANTAMOT) a 2 piezas disponibles en Mercado Libre.
-
-No se modificarán inventarios, movimientos ni otras publicaciones. Mercado Libre podría reactivar automáticamente esta publicación por estar pausada por falta de stock.
-
-¿Confirmas esta única actualización?');
+  const accepted=confirm(`AUTORIZACIÓN DE CAMBIO REAL\n\nSe actualizará únicamente la publicación MLM2983247363 (SKU 3DLLANTAMOT) a 2 piezas disponibles en Mercado Libre.\n\nNo se modificarán inventarios, movimientos ni otras publicaciones. Mercado Libre podría reactivar automáticamente esta publicación por estar pausada por falta de stock.\n\n¿Confirmas esta única actualización?`);
   if(!accepted)return;
   btn.disabled=true;status.textContent='Ejecutando la prueba controlada de una publicación…';
   try{
