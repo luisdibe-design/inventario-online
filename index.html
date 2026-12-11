@@ -3583,8 +3583,7 @@ function exportMLDropoffAudit(){
  if(!mlDropoffAuditRows.length)return;
  const rows=mlDropoffAuditRows.map(r=>({'Resultado':r.result,'ID publicación ML':r.ml_item_id,'ID variante':r.variation_id||'','Estado ML':r.status,'Logística':r.logistics,'Origen logística':r.logistics_source,'SKU en ML':r.sku_ml,'Título publicación':r.title,'Existencia ML':r.quantity_ml,'Existe en BIKEBEAT':r.inventory_exists?'Sí':'No','Coincidencias SKU':r.inventory_matches,'SKU inventario':r.inventory_sku,'Producto inventario':r.inventory_product,'Producto activo':r.inventory_active===null?'':r.inventory_active?'Sí':'No','Relación registrada':r.mapping_exists?'Sí':'No'}));
  if(window.XLSX){const wb=XLSX.utils.book_new(),ws=XLSX.utils.json_to_sheet(rows);XLSX.utils.book_append_sheet(wb,ws,'Auditoria Drop Off');XLSX.writeFile(wb,'Auditoria_DropOff_SKU_BIKEBEAT.xlsx');}
- else{const keys=Object.keys(rows[0]);const csv=[keys.join(','),...rows.map(r=>keys.map(k=>'"'+String(r[k]??'').replace(/"/g,'""')+'"').join(','))].join('\r
-');const blob=new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8;'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='Auditoria_DropOff_SKU_BIKEBEAT.csv';a.click();URL.revokeObjectURL(a.href);}
+ else{const keys=Object.keys(rows[0]);const csv=[keys.join(','),...rows.map(r=>keys.map(k=>'\"'+String(r[k]??'').replace(/\"/g,'\"\"')+'\"').join(','))].join(String.fromCharCode(13,10));const blob=new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8;'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='Auditoria_DropOff_SKU_BIKEBEAT.csv';a.click();URL.revokeObjectURL(a.href);}
 }
 
 
