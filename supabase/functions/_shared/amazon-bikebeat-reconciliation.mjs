@@ -21,6 +21,7 @@ export function classifyBikebeatTransferOutcome({
     m?.type === "entrada" &&
     m?.sku === expectedInbound.sku &&
     Number(m?.quantity) === Number(expectedInbound.quantity) &&
+    (!expectedInbound.productId || m?.productId === expectedInbound.productId) &&
     m?.reference === expectedInbound.reference
   );
 
@@ -31,6 +32,7 @@ export function classifyBikebeatTransferOutcome({
     item?.movement?.id === item.movementId &&
     item?.movement?.type === "salida" &&
     item?.movement?.sku === item.sku &&
+    (!item.productId || item?.movement?.productId === item.productId) &&
     Number(item?.movement?.quantity) === Number(item.quantity) &&
     item?.movement?.reference === item.expectedReference
   );
