@@ -21,16 +21,18 @@ export function classifyRecoveryResult({ httpStatus, body }) {
   if (httpStatus < 200 || httpStatus >= 300) {
     return { kind: RETRY.TECHNICAL_RETRY, reason: "http_failure" };
   }
-  if (SUCCESS_ACTIONS.has(action) && payload.needs_review !== true) {
-    const transferResults = Array.isArray(payload.interbase_results) ? payload.interbase_results : [];
-    const unsafeTransfer = transferResults.some((x) =>
-      x?.action === "manual_review" || x?.ok === false ||
-      (x?.result && (x.result.ok === false || x.result.action === "manual_review"))
-    );
-    if (!unsafeTransfer) return { kind: RETRY.SUCCESS, reason: action };
+
+  const transferResults = Array.isArray(payload.interbase_results) ? payload.interbase_results : [];
+  const unsafeTransfer = transferResults.some((x) =>
+    x?.action === "manual_review" || x?.ok === false ||
+    (x?.result && (x.result.ok === false || x.result.action === "manual_review"))
+  );
+
+  if (SUCCESS_ACTIONS.has(action) && payload.needs_review !== true && !unsafeTransfer) {
+    return { kind: RETRY.SUCCESS, reason: action };
   }
-  if (BUSINESS_ACTIONS.has(action) || payload.needs_review === true) {
-    return { kind: RETRY.BUSINESS_BLOCKED, reason: action || "needs_review" };
+  if (BUSINESS_ACTIONS.has(action) || payload.needs_review === true || unsafeTransfer) {
+    return { kind: RETRY.BUSINESS_BLOCKED, reason: action || "transfer_requires_review" };
   }
   return { kind: RETRY.UNKNOWN, reason: "unrecognized_processor_response" };
 }
