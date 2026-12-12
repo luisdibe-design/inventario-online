@@ -54,7 +54,7 @@ test("duplicate inbound evidence is unknown", () => {
   const result = classifyBikebeatTransferOutcome({
     readComplete: true, expectedInbound: inbound,
     inboundMatches: [inbound, { ...inbound, id: "in-2" }],
-    eligibleSaleItems: [sale],
+    eligibleSaleItems: [sale], expectedEligibleSaleItemCount: 1,
   });
   assert.equal(result.outcome, "unknown");
 });
@@ -63,7 +63,7 @@ test("wrong SKU, quantity, or reference never counts as committed", () => {
   const result = classifyBikebeatTransferOutcome({
     readComplete: true, expectedInbound: inbound,
     inboundMatches: [{ ...inbound, quantity: 3 }],
-    eligibleSaleItems: [sale],
+    eligibleSaleItems: [sale], expectedEligibleSaleItemCount: 1,
   });
   assert.equal(result.outcome, "unknown");
 });
