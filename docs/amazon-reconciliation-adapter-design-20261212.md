@@ -66,3 +66,32 @@ The new pure helper `amazon-bikebeat-reconciliation.mjs` and tests encode these 
 ## Current status
 
 Design and pure policy only. No SQL applied, no production function changed, no cron changed, no inventory or order data changed.
+
+
+## 6. Exact live BIKEBEAT transaction behavior verified
+
+The live `process_amazon_order_inventory_with_interbase_transfers(p_order_id,p_transfers)` definition was read from BIKEBEAT:
+- It locks the row in `amazon_orders` for the MX marketplace.
+- For each transfer, it normalizes SKU and quantity, requires exactly one active BIKEBEAT product, and rejects virtual kit parents.
+- It inserts one inbound movement per transfer with reference `INTERBASE-IN-AMZ-{order}-{SKU}`, or verifies the existing movement has the same product and quantity.
+- It then calls `process_amazon_order_inventory` in the same PostgreSQL function transaction.
+- It raises an exception unless the inventory processor returns an accepted action and `ok=true`. The inbound movement and sale-side movements therefore roll back together if the function transaction raises.
+- The wrapped `process_amazon_order_inventory` verifies each eligible Amazon order item has a linked `salida` movement with exact product, quantity, and reference `AMZ-{order}-{itemId}`.
+
+The movement trigger handles kit recipes and legacy QTY/SKU kit decomposition inside BIKEBEAT. Reconciliation therefore verifies the transfer inbound and the Amazon order-item sale movements; it must not mistake kit-component trigger movements for separate ODKL transfers.
+
+## 7. Exact live ODKL legacy behavior verified
+
+The live ODKL `interbase_transfer_debit` and `interbase_transfer_compensate` definitions were read:
+- Debit inserts/locks the legacy ledger row, checks quantity consistency, reopens compensated rows by incrementing attempt_no and clearing prior movement UUIDs, locks the active SKU product, then inserts a salida movement and stores its UUID.
+- On stock shortage, attempt 1 deletes the newly created ledger row; later attempts can set legacy status to `compensated` without inserting an entrada movement. This is a false-compensation state.
+- Compensation trusts the legacy row's source movement UUID, creates an entrada movement, then marks the row compensated.
+- The compensation API is keyed only by order ID + SKU and does not accept the expected source movement UUID.
+
+This confirms that new attempt RPCs must not simply replace these functions. The compatibility adapter must be an explicit versioned contract; old compensation cannot safely be used for new attempt records because it does not enforce attempt UUID + exact source movement ownership.
+
+## 8. Local policy checks
+
+Ten Node.js behavior checks passed for the reconciliation/compensation policy cases: exact committed evidence, complete-read rollback evidence, incomplete read, inbound-only partial state, duplicate inbound, wrong inbound quantity, incomplete sale evidence, permitted owned-debit compensation, and blocked compensation for unknown or previously existing debit.
+
+These are local policy checks only. They are not PostgreSQL integration tests and do not validate Supabase triggers, transaction rollback, concurrency, or the active Edge Function.
