@@ -47,8 +47,7 @@ create index if not exists interbase_transfer_attempts_status_updated_idx
 alter table public.interbase_transfer_attempts enable row level security;
 
 -- No client-facing policies or grants. Internal worker/RPC access only.
-revoke all on table public.interbase_transfer_attempts from public, anon, authenticated;
-grant select, insert, update on table public.interbase_transfer_attempts to service_role;
+revoke all on table public.interbase_transfer_attempts from public, anon, authenticated, service_role;
 
 comment on table public.interbase_transfer_attempts is
   'Per-attempt saga evidence for Amazon ODKL-to-BIKEBEAT transfers; draft rollout requires reviewed RPC-only writes.';
