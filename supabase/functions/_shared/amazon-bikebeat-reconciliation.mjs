@@ -6,6 +6,7 @@ export function classifyBikebeatTransferOutcome({
   expectedInbound,
   inboundMatches = [],
   eligibleSaleItems = [],
+  expectedEligibleSaleItemCount,
 }) {
   if (readComplete !== true) {
     return { outcome: "unknown", reason: "reconciliation_read_incomplete" };
@@ -26,6 +27,16 @@ export function classifyBikebeatTransferOutcome({
   );
 
   const saleCount = eligibleSaleItems.length;
+  if (!Number.isInteger(expectedEligibleSaleItemCount) ||
+      expectedEligibleSaleItemCount < 1 ||
+      saleCount !== expectedEligibleSaleItemCount) {
+    return {
+      outcome: "unknown",
+      reason: "eligible_sale_item_set_incomplete",
+      expectedEligibleSaleItemCount,
+      observedEligibleSaleItemCount: saleCount,
+    };
+  }
   const verifiedSales = eligibleSaleItems.filter((item) =>
     item?.status === "recorded" &&
     item?.movementId &&
