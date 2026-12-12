@@ -21,7 +21,7 @@ const sale = {
 test("committed requires exact inbound and every eligible sale movement", () => {
   const result = classifyBikebeatTransferOutcome({
     readComplete: true, expectedInbound: inbound,
-    inboundMatches: [inbound], eligibleSaleItems: [sale],
+    inboundMatches: [inbound], eligibleSaleItems: [sale], expectedEligibleSaleItemCount: 1,
   });
   assert.equal(result.outcome, "committed");
   assert.deepEqual(result.verifiedSaleMovementIds, ["sale-1"]);
@@ -31,7 +31,7 @@ test("no local movements after complete reads proves transaction rollback", () =
   const result = classifyBikebeatTransferOutcome({
     readComplete: true, expectedInbound: inbound, inboundMatches: [],
     eligibleSaleItems: [{ sku: "SKU-A", quantity: 2, status: "pending",
-      movementId: null, movement: null }],
+      movementId: null, movement: null }], expectedEligibleSaleItemCount: 1,
   });
   assert.equal(result.outcome, "definitive_rollback");
 });
@@ -45,7 +45,7 @@ test("incomplete reads never prove rollback", () => {
 test("inbound without sale evidence is unknown, not rollback", () => {
   const result = classifyBikebeatTransferOutcome({
     readComplete: true, expectedInbound: inbound, inboundMatches: [inbound],
-    eligibleSaleItems: [ { ...sale, movement: null } ],
+    eligibleSaleItems: [ { ...sale, movement: null } ], expectedEligibleSaleItemCount: 1,
   });
   assert.equal(result.outcome, "unknown");
 });
@@ -73,6 +73,7 @@ test("every eligible item must have its exact linked sale movement", () => {
     readComplete: true, expectedInbound: inbound,
     inboundMatches: [inbound],
     eligibleSaleItems: [sale, { ...sale, movementId: null, movement: null }],
+    expectedEligibleSaleItemCount: 2,
   });
   assert.equal(result.outcome, "unknown");
 });
@@ -98,4 +99,28 @@ test("previously existing ODKL debit cannot be compensated by this attempt", () 
     bikebeatOutcome: "definitive_rollback", debitCreatedThisAttempt: false,
     attemptId: "attempt-1", sourceMovementId: "odkl-out-1",
   }).ok, false);
+});
+
+
+test("incomplete eligible item enumeration never proves rollback", () => {
+  const result = classifyBikebeatTransferOutcome({
+    readComplete: true, expectedInbound: inbound, inboundMatches: [],
+    eligibleSaleItems: [{ sku: "SKU-A", quantity: 2, status: "pending",
+      movementId: null, movement: null }],
+    expectedEligibleSaleItemCount: 2,
+  });
+  assert.equal(result.outcome, "unknown");
+  assert.equal(result.reason, "eligible_sale_item_set_incomplete");
+});
+
+test("product identity mismatch never counts as committed", () => {
+  const result = classifyBikebeatTransferOutcome({
+    readComplete: true,
+    expectedInbound: { ...inbound, productId: "product-A" },
+    inboundMatches: [{ ...inbound, productId: "product-B" }],
+    eligibleSaleItems: [{ ...sale, productId: "product-A",
+      movement: { ...sale.movement, productId: "product-B" } }],
+    expectedEligibleSaleItemCount: 1,
+  });
+  assert.equal(result.outcome, "unknown");
 });
