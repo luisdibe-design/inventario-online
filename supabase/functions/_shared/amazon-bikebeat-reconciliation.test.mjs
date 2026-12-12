@@ -1,0 +1,101 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  classifyBikebeatTransferOutcome,
+  canCompensateOdkTransfer,
+} from "./amazon-bikebeat-reconciliation.mjs";
+
+const inbound = {
+  id: "in-1", type: "entrada", sku: "SKU-A", quantity: 2,
+  reference: "INTERBASE-IN-AMZ-701-1234567-1234567-SKU-A",
+};
+const sale = {
+  sku: "SKU-A", quantity: 2, status: "recorded", movementId: "sale-1",
+  expectedReference: "AMZ-701-1234567-1234567-ITEM-1",
+  movement: {
+    id: "sale-1", type: "salida", sku: "SKU-A", quantity: 2,
+    reference: "AMZ-701-1234567-1234567-ITEM-1",
+  },
+};
+
+test("committed requires exact inbound and every eligible sale movement", () => {
+  const result = classifyBikebeatTransferOutcome({
+    readComplete: true, expectedInbound: inbound,
+    inboundMatches: [inbound], eligibleSaleItems: [sale],
+  });
+  assert.equal(result.outcome, "committed");
+  assert.deepEqual(result.verifiedSaleMovementIds, ["sale-1"]);
+});
+
+test("no local movements after complete reads proves transaction rollback", () => {
+  const result = classifyBikebeatTransferOutcome({
+    readComplete: true, expectedInbound: inbound, inboundMatches: [],
+    eligibleSaleItems: [{ sku: "SKU-A", quantity: 2, status: "pending",
+      movementId: null, movement: null }],
+  });
+  assert.equal(result.outcome, "definitive_rollback");
+});
+
+test("incomplete reads never prove rollback", () => {
+  assert.equal(classifyBikebeatTransferOutcome({
+    readComplete: false, expectedInbound: inbound,
+  }).outcome, "unknown");
+});
+
+test("inbound without sale evidence is unknown, not rollback", () => {
+  const result = classifyBikebeatTransferOutcome({
+    readComplete: true, expectedInbound: inbound, inboundMatches: [inbound],
+    eligibleSaleItems: [ { ...sale, movement: null } ],
+  });
+  assert.equal(result.outcome, "unknown");
+});
+
+test("duplicate inbound evidence is unknown", () => {
+  const result = classifyBikebeatTransferOutcome({
+    readComplete: true, expectedInbound: inbound,
+    inboundMatches: [inbound, { ...inbound, id: "in-2" }],
+    eligibleSaleItems: [sale],
+  });
+  assert.equal(result.outcome, "unknown");
+});
+
+test("wrong SKU, quantity, or reference never counts as committed", () => {
+  const result = classifyBikebeatTransferOutcome({
+    readComplete: true, expectedInbound: inbound,
+    inboundMatches: [{ ...inbound, quantity: 3 }],
+    eligibleSaleItems: [sale],
+  });
+  assert.equal(result.outcome, "unknown");
+});
+
+test("every eligible item must have its exact linked sale movement", () => {
+  const result = classifyBikebeatTransferOutcome({
+    readComplete: true, expectedInbound: inbound,
+    inboundMatches: [inbound],
+    eligibleSaleItems: [sale, { ...sale, movementId: null, movement: null }],
+  });
+  assert.equal(result.outcome, "unknown");
+});
+
+test("compensation requires proven rollback and debit ownership", () => {
+  assert.deepEqual(canCompensateOdkTransfer({
+    bikebeatOutcome: "definitive_rollback", debitCreatedThisAttempt: true,
+    attemptId: "attempt-1", sourceMovementId: "odkl-out-1",
+  }), {
+    ok: true, attemptId: "attempt-1", expectedSourceMovementId: "odkl-out-1",
+  });
+});
+
+test("unknown BIKEBEAT outcome blocks compensation", () => {
+  assert.equal(canCompensateOdkTransfer({
+    bikebeatOutcome: "unknown", debitCreatedThisAttempt: true,
+    attemptId: "attempt-1", sourceMovementId: "odkl-out-1",
+  }).ok, false);
+});
+
+test("previously existing ODKL debit cannot be compensated by this attempt", () => {
+  assert.equal(canCompensateOdkTransfer({
+    bikebeatOutcome: "definitive_rollback", debitCreatedThisAttempt: false,
+    attemptId: "attempt-1", sourceMovementId: "odkl-out-1",
+  }).ok, false);
+});
