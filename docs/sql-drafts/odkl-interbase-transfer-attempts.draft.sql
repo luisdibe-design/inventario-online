@@ -20,8 +20,8 @@ create table if not exists public.interbase_transfer_attempts (
     'compensated',
     'manual_review'
   )),
-  source_movement_id uuid,
-  compensation_movement_id uuid,
+  source_movement_id uuid references public.movements(id),
+  compensation_movement_id uuid references public.movements(id),
   started_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   completed_at timestamptz,
