@@ -1,8 +1,8 @@
 -- DRAFT ONLY — BIKEBEAT project (iavhoqezxcfdefbyspmq)
 -- Not applied. Review exact order/item/movement schema before integration.
 -- One incident per physical component line, not merely per virtual kit parent.
--- No FK constraints are declared here because live key types/retention rules must
--- be verified before coupling incident retention to order and movement retention.
+-- BIKEBEAT local IDs use UUIDs; ODKL attempt/movement IDs are cross-project evidence
+-- and intentionally have no local foreign key.
 
 begin;
 
@@ -10,9 +10,10 @@ create table if not exists public.amazon_inventory_incidents (
   id uuid primary key default gen_random_uuid(),
   amazon_order_id text not null,
   amazon_order_item_id text not null,
+  amazon_order_item_row_id uuid not null references public.amazon_order_items(id),
   component_sku text not null,
   seller_sku text,
-  product_id uuid,
+  product_id uuid references public.products(id),
   quantity integer not null check (quantity > 0),
   marketplace_id text not null default 'A1AM78C64UM0Y8',
   fulfillment_channel text,
@@ -33,17 +34,19 @@ create table if not exists public.amazon_inventory_incidents (
   next_retry_at timestamptz,
   lease_token uuid,
   lease_expires_at timestamptz,
-  last_event_id uuid,
-  transfer_attempt_id uuid,
-  odkl_source_movement_id uuid,
-  odkl_compensation_movement_id uuid,
-  bikebeat_inbound_movement_id uuid,
-  bikebeat_sale_movement_id uuid,
+  last_event_id uuid references public.amazon_notification_events(id),
+  transfer_attempt_id uuid, -- ODKL database UUID; no cross-project FK
+  odkl_source_movement_id uuid, -- ODKL database UUID; no cross-project FK
+  odkl_compensation_movement_id uuid, -- ODKL database UUID; no cross-project FK
+  bikebeat_inbound_movement_id uuid references public.movements(id),
+  bikebeat_sale_movement_id uuid references public.movements(id),
   resolved_at timestamptz,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   constraint amazon_inventory_incidents_line_uq
     unique (amazon_order_id, amazon_order_item_id, component_sku),
+  constraint amazon_inventory_incidents_item_component_uq
+    unique (amazon_order_item_row_id, component_sku),
   constraint amazon_inventory_incidents_retry_time_ck
     check (status <> 'retry_scheduled' or next_retry_at is not null),
   constraint amazon_inventory_incidents_resolved_time_ck
