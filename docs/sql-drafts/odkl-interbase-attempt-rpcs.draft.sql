@@ -88,6 +88,7 @@ declare
   p public.products%rowtype;
   v_move uuid;
   v_ref text;
+  v_matches integer;
 begin
   if p_attempt_id is null then
     return jsonb_build_object('ok',false,'action','rejected','reason','attempt_id_required');
@@ -106,6 +107,18 @@ begin
   end if;
   if a.status <> 'started' then
     return jsonb_build_object('ok',false,'action','manual_review','reason','attempt_not_debitable','status',a.status);
+  end if;
+
+  select count(*) into v_matches from public.products
+  where upper(trim(sku))=a.sku and active=true;
+  if v_matches <> 1 then
+    update public.interbase_transfer_attempts
+      set status='manual_review', detail=detail || jsonb_build_object('reason',
+        case when v_matches=0 then 'source_product_missing' else 'source_product_sku_ambiguous' end),
+        updated_at=pg_catalog.now()
+    where id=a.id;
+    return jsonb_build_object('ok',false,'action','manual_review',
+      'reason',case when v_matches=0 then 'source_product_missing' else 'source_product_sku_ambiguous' end);
   end if;
 
   select * into p from public.products
