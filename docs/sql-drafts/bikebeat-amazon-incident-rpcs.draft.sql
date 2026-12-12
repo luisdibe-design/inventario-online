@@ -29,8 +29,8 @@ begin
     )
     and i.status not in ('waiting_stock','waiting_mapping','manual_review','resolved','compensation_pending')
     order by coalesce(i.next_retry_at,i.first_seen_at),i.first_seen_at
-    for update skip locked
     limit v_limit
+    for update skip locked
   )
   update public.amazon_inventory_incidents i
     set status='processing',
