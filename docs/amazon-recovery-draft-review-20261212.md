@@ -52,3 +52,21 @@ The BIKEBEAT live schema contains the expected `products`, `movements`, `amazon_
 ## Current state
 
 All SQL remains draft-only. No SQL was applied; no production Edge Function was deployed; no cron or inventory data was changed; no new Supabase project/branch or paid resource was created.
+
+
+## ODKL v4 endpoint contract inspected
+
+The active ODKL `interbase-transfer` v4 endpoint was fetched read-only. It authenticates with `x-interbase-transfer-secret`, then:
+- `status`: reads `interbase_transfer_ledger` by exact order_id + SKU.
+- `check`: queries active products with `ilike(sku)`, limit 2; returns `found:false` when absent and manual_review on ambiguity.
+- `debit`: calls legacy RPC `interbase_transfer_debit(p_order_id,p_sku,p_quantity)`.
+- `compensate`: calls legacy RPC `interbase_transfer_compensate(p_order_id,p_sku)`.
+
+This confirms the compatibility finding: the attempt-scoped RPCs cannot be wired directly into v4 without preserving these action names and the legacy response shapes. It also confirms that the new compensation API's requirement for exact attempt UUID + exact source movement UUID is a deliberate safety improvement that needs a caller-side contract change, not an invisible substitution.
+
+Recommended adapter behavior:
+- Keep `check` and `status` backward-compatible during transition.
+- For new debit, require a durable attempt idempotency key and return legacy fields plus `attempt_id` and exact movement UUID.
+- For compensation, require the exact attempt UUID and expected source movement UUID; reject legacy order/SKU-only compensation for new attempts.
+- Do not mark a legacy ledger row compensated merely because a debit was blocked for insufficient stock.
+- During cutover, never mix legacy and attempt-scoped writes for the same order/SKU without a reconciliation rule.
