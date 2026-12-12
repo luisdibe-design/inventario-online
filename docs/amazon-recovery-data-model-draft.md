@@ -85,6 +85,12 @@ The existing interbase_transfer_ledger remains the compatibility/current-state l
 ## Important unresolved design question
 The exact event that wakes waiting_stock must be chosen after reviewing existing inventory sync queues/triggers in BIKEBEAT and ODKL. Do not add another high-frequency polling job. Prefer a lightweight SKU-level signal piggybacked on existing stock-change processing, or an operator-triggered recheck.
 
+## Offline validation
+- Node built-in test run: 19 tests passed, 0 failed.
+- 10 tests cover response classification and technical backoff.
+- 9 tests cover transfer-state transitions, movement evidence, stock-block wake-up, and prevention of a new attempt while a debit/compensation is unresolved.
+- Tests are pure unit tests. They do not prove PostgreSQL locking, transaction rollback, Edge Runtime behavior, Amazon SP-API behavior, or concurrent database execution.
+
 ## Rollout gates
 - Review exact existing triggers, stock queue semantics, and current cron schedules.
 - Write separate BIKEBEAT and ODKL migrations with explicit rollback plans.
