@@ -70,8 +70,7 @@ create index if not exists amazon_inventory_incidents_expired_lease_idx
 alter table public.amazon_inventory_incidents enable row level security;
 
 -- No client-facing access. Keep incident mutations in trusted worker RPCs.
-revoke all on table public.amazon_inventory_incidents from public, anon, authenticated;
-grant select, insert, update on table public.amazon_inventory_incidents to service_role;
+revoke all on table public.amazon_inventory_incidents from public, anon, authenticated, service_role;
 
 comment on table public.amazon_inventory_incidents is
   'Durable Amazon MX inventory recovery incidents, one row per physical component line.';
