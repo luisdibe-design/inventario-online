@@ -68,6 +68,24 @@ Reutilizar la notificación actual como disparador, sin añadir cron:
 6. Mantener separada la cola de incidencias Amazon de `inventory_sync_outbox`. La outbox es el aviso de cambio de stock, no el ledger de transferencias ni el registro de incidencias.
 7. Si el aviso HTTP falla, la incidencia no se pierde: debe existir una vía de conciliación de bajo costo basada en la outbox existente o revisión manual, no un polling frecuente nuevo.
 
+## Simulación local de concurrencia y fallas
+
+Se añadió una simulación en memoria, explícitamente separada de la implementación de producción:
+- `amazon-transfer-concurrency-simulation.mjs`
+- `amazon-transfer-concurrency-simulation.test.mjs`
+
+**Resultado: 8/8 pruebas locales aprobadas** con Node.js 22. Se cubrió:
+1. Dos notificaciones concurrentes del mismo pedido/artículo: una sola salida ODKL y una sola entrada BIKEBEAT.
+2. Interrupción después de la salida ODKL: queda `compensation_pending` y se bloquea un segundo descuento.
+3. Compensación repetida: solo una entrada ODKL.
+4. Falta de stock: queda bloqueada y no se registra como compensación.
+5. Evento de stock repetido: no duplica el despertar ni llama a Amazon.
+6. Dos artículos distintos del mismo pedido: mantienen identidades separadas.
+7. No reintentar un bloqueo sin señal nueva de stock.
+8. Una señal nueva con stock suficiente autoriza un único reintento simulado.
+
+**Alcance de las pruebas:** la simulación valida reglas e intercalaciones dentro de un proceso Node; no valida bloqueos PostgreSQL, aislamiento de transacciones, múltiples instancias Edge ni la consistencia real entre dos proyectos Supabase.
+
 ## Guardas que no deben cambiar
 
 - FBA sigue siendo solo informativo y nunca descuenta stock.
@@ -86,13 +104,4 @@ Reutilizar la notificación actual como disparador, sin añadir cron:
 
 ## Próximo paso técnico
 
-Definir la operación idempotente de despertar y probarla con simulaciones locales de:
-- evento repetido;
-- entrada de stock insuficiente tras reserva;
-- entrada suficiente en BIKEBEAT;
-- entrada suficiente solo en ODKL;
-- stock que vuelve a bajar antes de que el worker reclame la incidencia;
-- dos eventos concurrentes para el mismo SKU;
-- notificación HTTP fallida con evento aún presente en outbox.
-
-Después de esas pruebas, revisar transacciones y bloqueos SQL antes de preparar cualquier migración.
+Diseñar y revisar la transacción SQL para reclamar la incidencia y coordinar ambas bases, sin aplicar la migración todavía. Antes de escribirla se debe resolver la coordinación entre proyectos: PostgreSQL no puede garantizar una transacción ACID única entre las dos bases Supabase; se necesita una saga persistente con pasos, movimientos de evidencia, reintentos idempotentes y compensación verificable. Después se deben validar bloqueos y concurrencia en un PostgreSQL aislado; ese entorno no está disponible actualmente, así que no se afirmará que las pruebas SQL están hechas.
