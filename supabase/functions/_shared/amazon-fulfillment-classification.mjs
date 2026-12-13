@@ -20,6 +20,10 @@ export function classifyAmazonFulfillment({ order = {}, lineMappings = [] } = {}
     return { program: "easy_ship", eligible: true, reason: "amazon_easy_ship_identifier" };
   }
 
+  if (fulfilledBy !== "MERCHANT") {
+    return { program: "unknown", eligible: false, reason: "fulfilled_by_not_merchant" };
+  }
+
   const explicitFlex = programs.some((x) => x === "SELLER_FLEX" || x === "SELLERFLEX");
   const allFlex = lineMappings.length > 0 && lineMappings.every((line) =>
     line?.productId && Array.isArray(line.rows) && line.rows.length > 0 &&
@@ -31,9 +35,6 @@ export function classifyAmazonFulfillment({ order = {}, lineMappings = [] } = {}
 
   if (programs.includes("DELIVERY_BY_AMAZON")) {
     return { program: "unknown", eligible: false, reason: "delivery_by_amazon_not_in_enabled_scope" };
-  }
-  if (fulfilledBy !== "MERCHANT") {
-    return { program: "unknown", eligible: false, reason: "fulfilled_by_not_merchant" };
   }
   if (!lineMappings.length || !lineMappings.every((line) =>
     line?.productId && Array.isArray(line.rows) && line.rows.length > 0 &&
