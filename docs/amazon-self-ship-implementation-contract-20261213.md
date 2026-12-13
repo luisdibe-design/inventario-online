@@ -43,3 +43,11 @@ The deployed `process_amazon_order_inventory_legacy_20261211` RPC currently acce
 ## Validation boundary
 
 Classification unit tests are authored separately. They do not validate PostgreSQL RPC behavior. No production rows, inventory, movements, SQL functions, cron jobs, or deployments were changed by this work.
+
+## Source and draft validation update
+
+- Orders API v2026-01-01 supports `PACKAGES` for merchant-fulfilled orders and `FULFILLMENT_ORDERS` for Easy Ship. Package records expose carrier, shipping service, tracking number, ship-from address, and package status; Easy Ship fulfillment-order IDs are a separate signal. The processor branch now requests both datasets and retains the complete response in `raw_order`.
+- The classifier checks `fulfilledBy=MERCHANT`, Easy Ship program/fulfillment-order identifiers, Seller Flex mapping exclusivity, and explicit per-line `self_ship`/`any` mapping. Mixed mapping modalities fail closed.
+- The SQL draft's exact replacement anchors were checked read-only against the live BIKEBEAT function: one allow-list guard and exactly two mapping predicates matched; the proposed replacements remove the old patterns. This is a text/anchor validation only, not PostgreSQL execution or a migration.
+- Ten Node unit tests for the classifier passed against a local copy of the checked-in helper and test contents. PostgreSQL transaction tests and Edge Function/Deno integration tests remain unrun.
+- No live Amazon `getOrder` call was made for this order. The production row still reflects the earlier response without `PACKAGES`/`FULFILLMENT_ORDERS`; the updated branch will request those datasets on a future authorized deployment/run.
