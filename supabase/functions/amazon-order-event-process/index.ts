@@ -221,14 +221,21 @@ Deno.serve(async(req:Request)=>{
               throw new Error("bikebeat_inventory_not_confirmed:"+JSON.stringify(inventoryResult));
             interbaseResults=plan.transfers.map((t:any)=>({sku:t.sku,quantity:t.quantity,action:t.alreadyDebited?"already_debited":"debited"}));
           } catch(e) {
-            const rollback:any[]=[];
-            for(const t of completed.reverse()){
-              try { rollback.push({sku:t.sku,result:await interbase(interbaseSecret,{action:"compensate",order_id:orderId,sku:t.sku})}); }
-              catch(err){ rollback.push({sku:t.sku,error:String(err).slice(0,500)}); }
-            }
-            return json(200,{ok:true,order_id:orderId,order_status:status,fulfillment_program:fulfillmentProgram,
-              items_saved:itemRows.length,inventory_result:{ok:false,action:"manual_review",reason:"interbase_saga_failed",detail:String(e).slice(0,700)},
-              interbase_results:rollback,needs_review:true,inventory_modified:false,rate_limit:rateLimit,amazon_request_id:requestId});
+            // Fail closed: an HTTP/RPC error does not prove the BIKEBEAT transaction rolled back.
+            // ODKL debit may already be committed even if its response or BIKEBEAT response was lost.
+            // Preserve every debit and require read-only reconciliation before any compensation.
+            const possibleOdklEffects=plan.transfers.map((t:any)=>({
+              sku:t.sku,quantity:t.quantity,
+              debit_state:t.alreadyDebited?"preexisting_debit":"created_or_outcome_unknown",
+              compensation:"not_attempted_pending_bikebeat_reconciliation"
+            }));
+            return json(200,{ok:false,order_id:orderId,order_status:status,fulfillment_program:fulfillmentProgram,
+              items_saved:itemRows.length,
+              inventory_result:{ok:false,action:"manual_review",reason:"interbase_saga_outcome_unknown",detail:String(e).slice(0,700)},
+              interbase_results:possibleOdklEffects,needs_review:true,
+              inventory_modified:null,odkl_inventory_may_be_modified:true,
+              compensation_performed:false,reconciliation_required:true,
+              rate_limit:rateLimit,amazon_request_id:requestId});
           }
         }
       } else {
