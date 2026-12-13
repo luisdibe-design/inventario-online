@@ -1,4 +1,5 @@
 import { classifyAmbiguousSagaFailure } from "../_shared/amazon-event-failure-policy.mjs";
+import { classifyAmazonFulfillment } from "../_shared/amazon-fulfillment-classification.mjs";
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 
 const MARKETPLACE_ID = "A1AM78C64UM0Y8";
@@ -126,7 +127,7 @@ Deno.serve(async(req:Request)=>{
     const token=await tr.json().catch(()=>({}));
     if(!tr.ok||!token.access_token)return json(502,{ok:false,stage:"lwa",http_status:tr.status,error:token.error??"token_exchange_failed",retryable:true});
     const url=new URL(API_BASE+"/orders/2026-01-01/orders/"+encodeURIComponent(orderId));
-    url.searchParams.set("includedData","FULFILLMENT,PROCEEDS,CANCELLATION");
+    url.searchParams.set("includedData","FULFILLMENT,PROCEEDS,CANCELLATION,PACKAGES,FULFILLMENT_ORDERS");
     const ar=await fetch(url,{headers:{"x-amz-access-token":token.access_token,"user-agent":"Inventario Online/1.0 (Language=TypeScript)",accept:"application/json"}});
     const rateLimit=ar.headers.get("x-amzn-RateLimit-Limit");
     const requestId=ar.headers.get("x-amzn-RequestId");
@@ -159,8 +160,8 @@ Deno.serve(async(req:Request)=>{
       const ids=[...new Set(rows.map((m:any)=>m.product_id).filter(Boolean))];
       return {sku,rows,productId:ids.length===1?ids[0]:null};
     });
-    const allFlex=lineMaps.length>0&&lineMaps.every((x:any)=>x.rows.some((m:any)=>m.fulfillment_program==="seller_flex")&&x.productId);
-    const fulfillmentProgram=easy?"easy_ship":(explicitFlex||allFlex?"seller_flex":"unknown");
+    const fulfillmentClassification=classifyAmazonFulfillment({order,lineMappings:lineMaps});
+    const fulfillmentProgram=fulfillmentClassification.program;
     const status=String(order.orderStatus??order.fulfillment?.fulfillmentStatus??"").toUpperCase();
     const orderRow={
       amazon_order_id:order.orderId,marketplace_id:MARKETPLACE_ID,order_number:order.orderId,
@@ -199,7 +200,7 @@ Deno.serve(async(req:Request)=>{
     } else if(status==="UNSHIPPED"||status==="SHIPPED"){
       const priorUnshippedEvent = status==="UNSHIPPED" ? true : await rest(base,key,
         "amazon_notification_events?select=id&event_type=eq.ORDER_CHANGE&payload->Payload->OrderChangeNotification->>AmazonOrderId=eq."+encodeURIComponent(orderId)+"&payload->Payload->OrderChangeNotification->Summary->>OrderStatus=ilike.UNSHIPPED&limit=1");
-      if((fulfillmentProgram==="easy_ship"||fulfillmentProgram==="seller_flex") && (status==="UNSHIPPED" || (Array.isArray(priorUnshippedEvent)&&priorUnshippedEvent.length>0))){
+      if((fulfillmentProgram==="easy_ship"||fulfillmentProgram==="seller_flex"||fulfillmentProgram==="self_ship") && (status==="UNSHIPPED" || (Array.isArray(priorUnshippedEvent)&&priorUnshippedEvent.length>0))){
         const interbaseSecret=Deno.env.get("INTERBASE_TRANSFER_SECRET");
         if(!interbaseSecret) return json(500,{ok:false,error:"interbase_secret_missing",needs_review:true});
         const plan=await prepareAmazonInterbase(base,key,interbaseSecret,orderId);
