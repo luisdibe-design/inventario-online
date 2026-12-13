@@ -63,7 +63,7 @@ test("duplicate linked movement rows fail closed", async () => {
     },
   });
   const result = await readers.readEligibleSaleItems({
-    orderId: "ORDER-1", allOrderItemIds: ["item-1", "item-2"], eligibleItemIds: ["item-1"],
+    orderId: "ORDER-1", allOrderItemIds: ["item-1"], eligibleItemIds: ["item-1"],
     eligibleItems: [{ itemId: "item-1", sku: "SKU1", quantity: 1, productId: "p1", expectedReference: "AMZ-1" }],
   });
   assert.equal(result.complete, false);
