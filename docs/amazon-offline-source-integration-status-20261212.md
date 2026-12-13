@@ -73,3 +73,23 @@ No Supabase function was deployed or modified. The active versions remain BIKEBE
 - Same-SKU kit order lines remain isolated by parent movement UUID. `KIT-REPOSICION` virtual kit stock entries are not counted as physical component exits.
 - Important blocker: current recipe/product metadata is not reliable historical proof, and no sale-time composition snapshot has yet been confirmed in the schema. Until such snapshot is captured and available, historical kit reconciliation remains `unknown`; the helper intentionally refuses to guess component quantities from today's recipe or sold parent quantity.
 - Added 11 pure classifier test cases and 2 REST reader test cases. They are authored but not executed against the exact checked-in files. No live order rows were queried, no processor wiring, SQL, deployments, or production changes occurred.
+
+
+## Sale-time kit composition snapshot (read-only schema/source review, 2026-12-12)
+
+- Inspected the live BIKEBEAT definitions of apply_movement_to_stock(), process_amazon_order_inventory(), and process_amazon_order_inventory_legacy_20261211().
+- Confirmed the parent Amazon sale movement is inserted with the deterministic exact reference AMZ-{order_id}-{amazon_order_item_id}. The matching amazon_order_items row already exists with order ID, item ID, product UUID, and quantity before the movement AFTER INSERT trigger runs.
+- Confirmed movement_id on amazon_order_items is assigned only after the parent movement INSERT returns. Therefore the kit trigger must not depend on movement_id to identify the item; it can exact-match the complete NEW.reference to exactly one order-item row and verify product_id and quantity.
+- Added a design for immutable snapshot header + component rows. It records kit stock before sale, shortage, recipe-vs-legacy source, each component UUID/SKU/per-kit quantity, required/consumed quantity, and exact component movement UUID. Zero-consumption components are recorded explicitly with null movement IDs.
+- Added a SQL schema draft only. It has NOT been applied and is not a migration ready for execution. Trigger integration must write snapshot and movements atomically, preserving all existing trigger logic.
+- Strengthened the pure kit classifier to require each positive component's exact movement UUID from the snapshot, and require zero-consumption rows to have no movement UUID.
+- Key implementation detail resolved: exact parent/item identity can be derived from the existing AMZ reference before movement_id is assigned. This removes the earlier sequencing uncertainty, but complete transaction-level trigger rewrite and isolated PostgreSQL validation are still required.
+- Tests for the latest helper/reader changes remain authored but unexecuted against the exact checked-in files. No isolated PostgreSQL/Deno test environment is available.
+
+Files added/updated:
+- docs/amazon-kit-sale-time-snapshot-design-20261212.md
+- docs/sql-drafts/bikebeat-amazon-kit-sale-snapshots.draft.sql (DDL design only; do not apply)
+- supabase/functions/_shared/amazon-kit-reconciliation.mjs
+- supabase/functions/_shared/amazon-kit-reconciliation.test.mjs
+- supabase/functions/_shared/amazon-bikebeat-rest-readers.mjs
+- supabase/functions/_shared/amazon-bikebeat-rest-readers.test.mjs
