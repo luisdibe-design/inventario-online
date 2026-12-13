@@ -64,3 +64,12 @@ Three local Node behavior checks passed for ambiguous failure, pre-existing debi
 ## Production boundary
 
 No Supabase function was deployed or modified. The active versions remain BIKEBEAT event processor v18, BIKEBEAT review recovery v10, and ODKL interbase-transfer v4 at the time of inspection. No SQL, cron, inventory, order, or movement data was changed. No paid resource or new Supabase project/branch was created.
+
+
+## Virtual-kit reconciliation follow-up (2026-12-12)
+
+- Added a separate exact-reference reader for `KIT-COMPONENTE-{parent movement UUID}`, returning all component movement rows for the requested parent movement IDs and refusing incomplete pagination.
+- Added a fail-closed pure classifier that first verifies the exact Amazon parent kit movement, then checks the complete component movement set against an explicit sale-time composition/consumption snapshot. It distinguishes missing evidence (`unknown`) from contradictory evidence (`mismatch`).
+- Same-SKU kit order lines remain isolated by parent movement UUID. `KIT-REPOSICION` virtual kit stock entries are not counted as physical component exits.
+- Important blocker: current recipe/product metadata is not reliable historical proof, and no sale-time composition snapshot has yet been confirmed in the schema. Until such snapshot is captured and available, historical kit reconciliation remains `unknown`; the helper intentionally refuses to guess component quantities from today's recipe or sold parent quantity.
+- Added 11 pure classifier test cases and 2 REST reader test cases. They are authored but not executed against the exact checked-in files. No live order rows were queried, no processor wiring, SQL, deployments, or production changes occurred.
