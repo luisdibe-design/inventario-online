@@ -22,9 +22,8 @@ export function classifyAmazonFulfillment({ order = {}, lineMappings = [] } = {}
 
   const explicitFlex = programs.some((x) => x === "SELLER_FLEX" || x === "SELLERFLEX");
   const allFlex = lineMappings.length > 0 && lineMappings.every((line) =>
-    line?.productId && Array.isArray(line.rows) && line.rows.some((row) =>
-      norm(row.fulfillment_program) === "SELLER_FLEX"
-    )
+    line?.productId && Array.isArray(line.rows) && line.rows.length > 0 &&
+    line.rows.every((row) => norm(row.fulfillment_program) === "SELLER_FLEX")
   );
   if (explicitFlex || allFlex) {
     return { program: "seller_flex", eligible: true, reason: explicitFlex ? "seller_flex_program" : "seller_flex_sku_mapping" };
@@ -37,9 +36,8 @@ export function classifyAmazonFulfillment({ order = {}, lineMappings = [] } = {}
     return { program: "unknown", eligible: false, reason: "fulfilled_by_not_merchant" };
   }
   if (!lineMappings.length || !lineMappings.every((line) =>
-    line?.productId && Array.isArray(line.rows) && line.rows.some((row) =>
-      ["SELF_SHIP", "ANY"].includes(norm(row.fulfillment_program))
-    )
+    line?.productId && Array.isArray(line.rows) && line.rows.length > 0 &&
+    line.rows.every((row) => ["SELF_SHIP", "ANY"].includes(norm(row.fulfillment_program)))
   )) {
     return { program: "unknown", eligible: false, reason: "self_ship_mapping_not_confirmed_for_every_line" };
   }
