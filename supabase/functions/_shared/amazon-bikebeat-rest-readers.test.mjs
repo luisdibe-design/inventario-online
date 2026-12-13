@@ -158,3 +158,20 @@ test("stored Amazon item product or quantity mismatch is incomplete", async () =
   assert.equal(result.complete, false);
   assert.equal(result.reason, "amazon_item_product_or_quantity_mismatch");
 });
+
+test("repeated or shifted Content-Range page is rejected", async () => {
+  let calls = 0;
+  const readers = createBikebeatRestReconciliationReaders({
+    baseUrl: base, serviceRoleKey: key,
+    fetchImpl: async () => {
+      calls++;
+      return new Response(JSON.stringify(Array.from({ length: 500 }, (_, i) => ({
+        id: "m" + i, product_id: "p1", type: "entrada", quantity: 1, reference: "IN-1",
+      }))), { status: 200, headers: { "content-range": "0-499/501" } });
+    },
+  });
+  const result = await readers.readInbound({ reference: "IN-1", productId: "p1", sku: "SKU1" });
+  assert.equal(result.complete, false);
+  assert.equal(result.reason, "content_range_page_mismatch");
+  assert.equal(calls, 2);
+});
