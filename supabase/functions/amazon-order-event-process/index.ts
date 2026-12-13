@@ -225,7 +225,7 @@ Deno.serve(async(req:Request)=>{
             // ODKL debit may already be committed even if its response or BIKEBEAT response was lost.
             // Preserve every debit and require read-only reconciliation before any compensation.
             const failure=classifyAmbiguousSagaFailure({transfers:plan.transfers,detail:e});
-            return json(200,{ok:false,order_id:orderId,order_status:status,fulfillment_program:fulfillmentProgram,
+            return json(200,{ok:false,order_id:orderId,order_status:status,fulfillment_program:fulfillmentProgram,fulfillment_classification_reason:fulfillmentClassification.reason,
               items_saved:itemRows.length,
               inventory_result:{ok:false,action:failure.action,reason:failure.reason,detail:failure.detail},
               interbase_results:failure.possibleOdklEffects,needs_review:true,
@@ -240,9 +240,9 @@ Deno.serve(async(req:Request)=>{
     }
     const action=String(inventoryResult?.action??"");
     const needsReview=["manual_review","insufficient_stock","excluded_or_review"].includes(action);
-    console.info(JSON.stringify({event:"amazon_order_event_processed",order_id:orderId,order_status:status,fulfillment_program:fulfillmentProgram,item_count:itemRows.length,inventory_action:action,needs_review:needsReview||interbaseResults.some((x:any)=>x?.action==="manual_review")}));
+    console.info(JSON.stringify({event:"amazon_order_event_processed",order_id:orderId,order_status:status,fulfillment_program:fulfillmentProgram,fulfillment_classification_reason:fulfillmentClassification.reason,item_count:itemRows.length,inventory_action:action,needs_review:needsReview||interbaseResults.some((x:any)=>x?.action==="manual_review")}));
     return json(200,{ok:true,order_id:orderId,order_status:status,fulfillment_program:fulfillmentProgram,
-      items_saved:itemRows.length,inventory_result:inventoryResult,interbase_results:interbaseResults,needs_review:needsReview || (Array.isArray(interbaseResults)&&interbaseResults.some((x:any)=>x?.action==="manual_review")),
+      fulfillment_classification_reason:fulfillmentClassification.reason,items_saved:itemRows.length,inventory_result:inventoryResult,interbase_results:interbaseResults,needs_review:needsReview || (Array.isArray(interbaseResults)&&interbaseResults.some((x:any)=>x?.action==="manual_review")),
       inventory_modified:action==="deducted"||action==="cancelled_processed",
       rate_limit:rateLimit,amazon_request_id:requestId});
   }catch(e){const detail=String(e).slice(0,1200);console.error(JSON.stringify({event:"amazon_order_event_process_error",stage:"event_order_processing",error:detail,retryable:true}));return json(500,{ok:false,stage:"event_order_processing",error:detail,retryable:true});}
