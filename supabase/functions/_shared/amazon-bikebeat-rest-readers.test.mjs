@@ -23,7 +23,7 @@ test("inbound reader fetches all exact-reference matches and verifies exact coun
   const result = await readers.readInbound({ reference: "IN-1", productId: "p1", sku: "SKU1" });
   assert.equal(result.complete, true);
   assert.match(requested.url, /reference=eq\.IN-1/);
-  assert.match(requested.url, /product_id=eq\.p1/);
+  assert.doesNotMatch(requested.url, /product_id=eq\.p1/);
   assert.equal(requested.init.headers.Prefer, "count=exact");
 });
 
@@ -174,4 +174,34 @@ test("repeated or shifted Content-Range page is rejected", async () => {
   assert.equal(result.complete, false);
   assert.equal(result.reason, "content_range_page_mismatch");
   assert.equal(calls, 2);
+});
+
+
+test("kit component reader fetches exact parent movement references as a complete set", async () => {
+  let requested;
+  const readers = createBikebeatRestReconciliationReaders({
+    baseUrl: base, serviceRoleKey: key,
+    fetchImpl: async (url, init) => {
+      requested = { url: String(url), init };
+      return response([
+        { id: "c1", product_id: "component-1", type: "salida", quantity: 4, reference: "KIT-COMPONENTE-parent-1" },
+        { id: "c2", product_id: "component-2", type: "salida", quantity: 2, reference: "KIT-COMPONENTE-parent-2" },
+      ], 2);
+    },
+  });
+  const result = await readers.readKitComponentMovements(["parent-1", "parent-2"]);
+  assert.equal(result.complete, true);
+  assert.equal(result.rows.length, 2);
+  assert.match(requested.url, /KIT-COMPONENTE-parent-1/);
+  assert.match(requested.url, /KIT-COMPONENTE-parent-2/);
+});
+
+test("kit component reader rejects invalid parent movement identity set", async () => {
+  const readers = createBikebeatRestReconciliationReaders({
+    baseUrl: base, serviceRoleKey: key,
+    fetchImpl: async () => { throw new Error("must_not_query"); },
+  });
+  const result = await readers.readKitComponentMovements(["parent-1", "parent-1"]);
+  assert.equal(result.complete, false);
+  assert.equal(result.reason, "kit_parent_movement_id_set_invalid");
 });
