@@ -11,7 +11,7 @@ function response(rows, total, status = 200) {
 const base = "https://example.supabase.co";
 const key = "service-role-test-only";
 
-test("inbound reader requires exact reference and product filter and exact count", async () => {
+test("inbound reader fetches all exact-reference matches and verifies exact count", async () => {
   let requested;
   const readers = createBikebeatRestReconciliationReaders({
     baseUrl: base, serviceRoleKey: key,
@@ -43,7 +43,7 @@ test("eligible item set mismatch is incomplete", async () => {
     fetchImpl: async () => response([], 0),
   });
   const result = await readers.readEligibleSaleItems({
-    orderId: "ORDER-1", allOrderItemIds: ["item-1", "item-2"], eligibleItemIds: ["item-1"],
+    orderId: "ORDER-1", allOrderItemIds: ["item-1"], eligibleItemIds: ["item-1"],
     eligibleItems: [{ itemId: "item-1", sku: "SKU1", quantity: 1, productId: "p1", expectedReference: "AMZ-1" }],
   });
   assert.equal(result.complete, false);
