@@ -1,0 +1,112 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createBikebeatRestReconciliationReaders } from "./amazon-bikebeat-rest-readers.mjs";
+
+function response(rows, total, status = 200) {
+  return new Response(JSON.stringify(rows), {
+    status,
+    headers: { "content-range": "0-" + Math.max(0, rows.length - 1) + "/" + total },
+  });
+}
+const base = "https://example.supabase.co";
+const key = "service-role-test-only";
+
+test("inbound reader requires exact reference and product filter and exact count", async () => {
+  let requested;
+  const readers = createBikebeatRestReconciliationReaders({
+    baseUrl: base, serviceRoleKey: key,
+    fetchImpl: async (url, init) => {
+      requested = { url: String(url), init };
+      return response([{ id: "in-1", product_id: "p1", type: "entrada", quantity: 2, reference: "IN-1" }], 1);
+    },
+  });
+  const result = await readers.readInbound({ reference: "IN-1", productId: "p1", sku: "SKU1" });
+  assert.equal(result.complete, true);
+  assert.match(requested.url, /reference=eq\.IN-1/);
+  assert.match(requested.url, /product_id=eq\.p1/);
+  assert.equal(requested.init.headers.Prefer, "count=exact");
+});
+
+test("missing exact Content-Range total is incomplete", async () => {
+  const readers = createBikebeatRestReconciliationReaders({
+    baseUrl: base, serviceRoleKey: key,
+    fetchImpl: async () => new Response("[]", { status: 200 }),
+  });
+  const result = await readers.readInbound({ reference: "IN-1", productId: "p1", sku: "SKU1" });
+  assert.equal(result.complete, false);
+  assert.equal(result.reason, "content_range_total_missing");
+});
+
+test("eligible item set mismatch is incomplete", async () => {
+  const readers = createBikebeatRestReconciliationReaders({
+    baseUrl: base, serviceRoleKey: key,
+    fetchImpl: async () => response([], 0),
+  });
+  const result = await readers.readEligibleSaleItems({
+    orderId: "ORDER-1", eligibleItemIds: ["item-1"],
+    eligibleItems: [{ itemId: "item-1", sku: "SKU1", quantity: 1, productId: "p1", expectedReference: "AMZ-1" }],
+  });
+  assert.equal(result.complete, false);
+  assert.equal(result.reason, "amazon_item_id_set_mismatch");
+});
+
+test("duplicate linked movement rows fail closed", async () => {
+  let call = 0;
+  const readers = createBikebeatRestReconciliationReaders({
+    baseUrl: base, serviceRoleKey: key,
+    fetchImpl: async (url) => {
+      call++;
+      if (String(url).includes("amazon_order_items")) {
+        return response([{ amazon_order_item_id: "item-1", product_id: "p1", quantity_ordered: 1, movement_id: "m1", inventory_action_status: "recorded" }], 1);
+      }
+      return response([], 0);
+    },
+  });
+  const result = await readers.readEligibleSaleItems({
+    orderId: "ORDER-1", eligibleItemIds: ["item-1"],
+    eligibleItems: [{ itemId: "item-1", sku: "SKU1", quantity: 1, productId: "p1", expectedReference: "AMZ-1" }],
+  });
+  assert.equal(result.complete, false);
+  assert.equal(result.reason, "linked_movement_set_mismatch");
+  assert.equal(call, 2);
+});
+
+test("all linked rows are mapped to exact item references", async () => {
+  const readers = createBikebeatRestReconciliationReaders({
+    baseUrl: base, serviceRoleKey: key,
+    fetchImpl: async (url) => {
+      const u = String(url);
+      if (u.includes("amazon_order_items")) return response([
+        { amazon_order_item_id: "item-1", product_id: "p1", quantity_ordered: 1, movement_id: "m1", inventory_action_status: "recorded" },
+      ], 1);
+      return response([{ id: "m1", product_id: "p1", type: "salida", quantity: 1, reference: "AMZ-1" }], 1);
+    },
+  });
+  const result = await readers.readEligibleSaleItems({
+    orderId: "ORDER-1", eligibleItemIds: ["item-1"],
+    eligibleItems: [{ itemId: "item-1", sku: "SKU1", quantity: 1, productId: "p1", expectedReference: "AMZ-1" }],
+  });
+  assert.equal(result.complete, true);
+  assert.equal(result.rows[0].movement.reference, "AMZ-1");
+});
+
+test("pagination must finish every page and verify the exact aggregate count", async () => {
+  let calls = 0;
+  const readers = createBikebeatRestReconciliationReaders({
+    baseUrl: base, serviceRoleKey: key,
+    fetchImpl: async (_url, init) => {
+      calls++;
+      const range = init.headers.Range;
+      if (range === "0-499") return response(Array.from({ length: 500 }, (_, i) => ({
+        id: "m" + i, product_id: "p1", type: "entrada", quantity: 1, reference: "IN-1",
+      })), 501);
+      return new Response(JSON.stringify([{
+        id: "m500", product_id: "p1", type: "entrada", quantity: 1, reference: "IN-1",
+      }]), { status: 200, headers: { "content-range": "500-500/501" } });
+    },
+  });
+  const result = await readers.readInbound({ reference: "IN-1", productId: "p1", sku: "SKU1" });
+  assert.equal(result.complete, true);
+  assert.equal(result.rows.length, 501);
+  assert.equal(calls, 2);
+});
