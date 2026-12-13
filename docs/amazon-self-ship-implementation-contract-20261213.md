@@ -1,0 +1,45 @@
+# Amazon MX Self Ship — implementation contract
+
+Date: 13 Dec 2026
+Branch: `fix/amazon-recovery-safety-20261212`
+
+## User-approved scope
+
+Amazon Mexico inventory control must support Easy Ship, Seller Flex, and Self Ship. FBA remains reporting-only and must never debit BIKEBEAT or ODKL. No Mercado Libre or TikTok behavior is in scope.
+
+## Classification policy
+
+- `AMAZON_EASY_SHIP` in the Orders API `programs[]`, or an Easy Ship fulfillment-order identifier, classifies as `easy_ship`.
+- Seller Flex is classified only by an explicit Seller Flex program or complete, unambiguous Seller Flex mappings for every order line.
+- Self Ship requires `fulfilledBy=MERCHANT`, no Easy Ship/Seller Flex/Delivery-by-Amazon signal, and an active BIKEBEAT mapping tagged `self_ship` or `any` for every line.
+- A mapping tagged only `easy_ship` is a conflict, not authorization to debit a Self Ship order.
+- Missing/ambiguous line mappings, missing fulfillment data, or mixed modalities remain `unknown` and do not debit inventory.
+
+## Order detail fields
+
+The processor should request `PACKAGES` and `FULFILLMENT_ORDERS` in addition to current datasets. The v2026-01-01 API documents package tracking data for merchant-fulfilled orders and fulfillment-order IDs for Easy Ship. Preserve the raw response for audit. Do not fabricate `shipping_type` from `fulfilledBy`.
+
+## Inventory behavior
+
+- Only confirmed `easy_ship`, `seller_flex`, and `self_ship` orders are eligible.
+- Preserve the existing Mexico marketplace, `UNSHIPPED` gate, prior-Unshipped-event requirement for `SHIPPED`, idempotent item movement references, kit trigger, ODKL transfer saga, and reserve rules.
+- FBA/AMAZON fulfilled orders are reporting-only.
+- Do not force a program value merely to bypass SQL eligibility checks.
+
+## Current example: 702-5816325-6013828
+
+Live read-only BIKEBEAT data showed:
+- `fulfilled_by=MERCHANT`, `order_status=UNSHIPPED`, `programs=[]`.
+- `fulfillment_program=unknown`, `shipping_type=null`, `inventory_action_allowed=false`.
+- One item: seller SKU `SANSOLCRCL`, ASIN `B0BZB4GK18`, quantity 1, item ID `178757044040081`.
+- Its active BIKEBEAT mapping is tagged `easy_ship`, not `self_ship`.
+
+Therefore this order must remain unknown until its actual package/fulfillment detail and a valid Self Ship mapping are confirmed. Do not debit it based on `MERCHANT` alone.
+
+## Database work still required
+
+The deployed `process_amazon_order_inventory_legacy_20261211` RPC currently accepts only `easy_ship` and `seller_flex`, and its mapping predicate has no `self_ship` case. A reviewed additive SQL draft must update both the allowed-program guard and per-line mapping validation. The wrapper's verified movement checks and the ODKL transfer path must remain unchanged. Do not apply SQL or deploy Edge Functions until the full replacement is reviewed and transaction tests are available.
+
+## Validation boundary
+
+Classification unit tests are authored separately. They do not validate PostgreSQL RPC behavior. No production rows, inventory, movements, SQL functions, cron jobs, or deployments were changed by this work.
