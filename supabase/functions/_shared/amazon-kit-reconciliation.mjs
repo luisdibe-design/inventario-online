@@ -23,14 +23,19 @@ export function classifyAmazonKitReconciliation({
   }
   const expected = compositionSnapshot.components;
   if (expected.some((item) => !item?.productId ||
-      !Number.isFinite(Number(item.consumedQuantity)) || Number(item.consumedQuantity) < 0)) {
+      !Number.isFinite(Number(item.consumedQuantity)) || Number(item.consumedQuantity) < 0 ||
+      (Number(item.consumedQuantity) > 0 && !item.componentMovementId) ||
+      (Number(item.consumedQuantity) === 0 && item.componentMovementId != null))) {
     return { outcome: "unknown", reason: "kit_composition_snapshot_invalid" };
   }
   const expectedIds = expected.map((item) => item.productId);
   if (new Set(expectedIds).size !== expectedIds.length) {
     return { outcome: "mismatch", reason: "duplicate_component_in_snapshot" };
   }
-  if (!Array.isArray(componentMovements)) {\n    return { outcome: "unknown", reason: "kit_component_movement_payload_invalid" };\n  }\n  const actual = componentMovements;
+  if (!Array.isArray(componentMovements)) {
+    return { outcome: "unknown", reason: "kit_component_movement_payload_invalid" };
+  }
+  const actual = componentMovements;
   if (actual.some((movement) => movement?.reference !== "KIT-COMPONENTE-" + parentMovement.id)) {
     return { outcome: "mismatch", reason: "kit_component_parent_reference_mismatch" };
   }
@@ -46,6 +51,7 @@ export function classifyAmazonKitReconciliation({
     }
     const movement = matches[0];
     if (movement.type !== "salida" ||
+        movement.id !== item.componentMovementId ||
         Number(movement.quantity) !== Number(item.consumedQuantity) || !movement.id) {
       return { outcome: "mismatch", reason: "kit_component_movement_identity_mismatch" };
     }
