@@ -5,7 +5,7 @@ import { classifyAmazonKitReconciliation } from "./amazon-kit-reconciliation.mjs
 const parent = { id: "parent-1", type: "salida", productId: "kit-product", quantity: 3, reference: "AMZ-order-ITEM-1" };
 const expectedParent = { movementId: "parent-1", productId: "kit-product", quantity: 3, reference: "AMZ-order-ITEM-1" };
 const snapshot = { source: "sale_time_snapshot", snapshotId: "snap-1", components: [
-  { productId: "component-A", consumedQuantity: 4 }, { productId: "component-B", consumedQuantity: 2 },
+  { productId: "component-A", consumedQuantity: 4, componentMovementId: "c-a" }, { productId: "component-B", consumedQuantity: 2, componentMovementId: "c-b" },
 ] };
 const movements = [
   { id: "c-a", type: "salida", productId: "component-A", quantity: 4, reference: "KIT-COMPONENTE-parent-1" },
@@ -44,11 +44,24 @@ test("same-SKU kit lines remain isolated by parent movement UUID", () => {
 });
 test("zero consumption requires explicit sale-time snapshot", () => assert.equal(classify({
   compositionSnapshot: { source: "sale_time_snapshot", snapshotId: "zero-1",
-    components: [{ productId: "component-A", consumedQuantity: 0 }] }, componentMovements: [],
+    components: [{ productId: "component-A", consumedQuantity: 0, componentMovementId: null }] }, componentMovements: [],
 }).outcome, "verified"));
 test("invalid and duplicate snapshot components fail closed", () => {
   assert.equal(classify({ compositionSnapshot: { ...snapshot, components: [
     { productId: "x", consumedQuantity: -1 }] } }).outcome, "unknown");
   assert.equal(classify({ compositionSnapshot: { ...snapshot, components: [
     { productId: "x", consumedQuantity: 1 }, { productId: "x", consumedQuantity: 2 }] } }).outcome, "mismatch");
+});
+
+test("component movement UUID must match the immutable snapshot", () => {
+  assert.equal(classify({ compositionSnapshot: { ...snapshot, components: [
+    { productId: "component-A", consumedQuantity: 4, componentMovementId: "other-id" },
+    { productId: "component-B", consumedQuantity: 2, componentMovementId: "c-b" },
+  ] } }).outcome, "mismatch");
+});
+test("positive component consumption without a captured movement UUID is unknown", () => {
+  assert.equal(classify({ compositionSnapshot: { ...snapshot, components: [
+    { productId: "component-A", consumedQuantity: 4, componentMovementId: null },
+    { productId: "component-B", consumedQuantity: 2, componentMovementId: "c-b" },
+  ] } }).outcome, "unknown");
 });
