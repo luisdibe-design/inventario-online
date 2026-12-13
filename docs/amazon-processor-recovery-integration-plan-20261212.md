@@ -59,6 +59,12 @@ Integrate the existing pure safety policies into the Amazon event processor and 
 - BIKEBEAT transaction must insert transfer-in movements and process order-item sale movements atomically, preserving existing movement triggers, reserve logic, and kit behavior.
 - Successful HTTP response is not enough; validate business result and reconcile movement evidence.
 
+### F0. Read-only reconciliation adapter boundary
+- The pure adapter `amazon-bikebeat-reconciliation-adapter.mjs` now coordinates two injected read-only readers: exact inbound movement evidence and the complete eligible sale-item set.
+- Each reader must return `{ rows, complete: true }`; `complete` is valid only after every page is read and the total is independently verified. A missing reader, timeout, malformed result, or incomplete page returns `unknown`.
+- The adapter never writes, retries, or compensates. It only passes fully enumerated evidence to the pure classifier.
+- The adapter is not wired to Supabase REST queries or the event processor yet. Production query pagination, count verification, exact filters, and authorization still require implementation and review.
+
 ### F. Reconcile before compensation or retry
 For every attempted physical SKU:
 - Query exact BIKEBEAT inbound reference(s), product ID, type, quantity, and movement UUID.
