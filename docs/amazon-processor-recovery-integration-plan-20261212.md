@@ -65,6 +65,10 @@ Integrate the existing pure safety policies into the Amazon event processor and 
 - Sale lookup enumerates the entire persisted order-item set and compares it to all order-item IDs independently supplied from the Amazon API response. It then verifies the eligible item subset and fetches every linked movement by ID. It never trusts a partial page or a DB-only item count.
 - This direct-item reader is valid only when the transferred physical SKU is also the mapped Amazon line product. Virtual kit components are a different evidence shape: the current stock trigger creates component exits with `KIT-COMPONENTE-{kit movement UUID}`, not the Amazon `AMZ-{order}-{itemId}` reference. Therefore kit-component reconciliation needs its own explicit parent-movement-to-component-movement join and must remain `unknown` until that relationship is proven. Never infer a kit component debit from a parent line alone.
 
+- Added a separate read-only kit-component reader that queries exact references `KIT-COMPONENTE-{parent movement UUID}` for a complete set of parent movement IDs, with the same strict pagination/Content-Range validation. It returns raw component movement identity (UUID, product, type, quantity, reference); it does not treat `KIT-REPOSICION-{parent UUID}` as physical component consumption.
+- Added a pure kit classifier. It verifies the Amazon parent sale movement against the exact order-item reference, then compares every component movement against an explicit sale-time composition snapshot (component product IDs and consumed quantities). Multiple kit lines are isolated by their own parent movement UUID.
+- Critical limitation: no verified historical sale-time kit composition/consumption snapshot has been established in the current schema review. A current `kit_recipes` row or editable product title is not proof of what the trigger used at the time of a historical sale. Therefore, without a persisted sale-time snapshot, the classifier deliberately returns `unknown`; it cannot infer expected quantities from current recipes or parent kit quantity. The zero-component case is accepted only when the sale-time snapshot explicitly records zero consumed quantity (e.g. all virtual kit stock already existed).
+
 ### F0. Read-only reconciliation adapter boundary
 - The pure adapter `amazon-bikebeat-reconciliation-adapter.mjs` now coordinates two injected read-only readers: exact inbound movement evidence and the complete eligible sale-item set.
 - Each reader must return `{ rows, complete: true }`; `complete` is valid only after every page is read and the total is independently verified. A missing reader, timeout, malformed result, or incomplete page returns `unknown`.
@@ -148,3 +152,13 @@ Offline branch work only; production remains unchanged.
 - No new Supabase project/branch or paid resource was created.
 
 The event processor snapshot is a proposed offline patch, not a deployable production release. Continue to hold deployment until every gate above is satisfied.
+
+
+## Kit reconciliation implementation boundary (2026-12-12)
+
+The offline branch now includes `amazon-kit-reconciliation.mjs` and its Node test source, plus `readKitComponentMovements(parentMovementIds)` in the read-only REST reader. The classifier returns:
+- `verified` only when parent identity, full component set, component product IDs, movement types, quantities, and sale-time snapshot all agree;
+- `mismatch` for contradictory or duplicate evidence;
+- `unknown` for incomplete reads or missing/invalid historical snapshot.
+
+This is intentionally not wired to the event processor. No sale-time composition snapshot table/column or trigger capture has been implemented. The helper and reader test files are authored but not executed against the exact checked-in files; no isolated PostgreSQL/Deno environment is available.
