@@ -72,7 +72,7 @@ test("does not classify DELIVERY_BY_AMAZON as Self Ship", () => {
 test("does not classify Amazon-fulfilled orders as Self Ship", () => {
   assert.equal(classifyAmazonFulfillment({
     order: { fulfillment: { fulfilledBy: "AMAZON" }, programs: [] },
-    lineMappings: [line()],
+    lineMappings: [line("seller_flex")],
   }).reason, "fulfilled_by_not_merchant");
 });
 
