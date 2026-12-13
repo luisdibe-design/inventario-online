@@ -30,7 +30,7 @@ export function classifyAmazonKitReconciliation({
   if (new Set(expectedIds).size !== expectedIds.length) {
     return { outcome: "mismatch", reason: "duplicate_component_in_snapshot" };
   }
-  const actual = componentMovements;
+  if (!Array.isArray(componentMovements)) {\n    return { outcome: "unknown", reason: "kit_component_movement_payload_invalid" };\n  }\n  const actual = componentMovements;
   if (actual.some((movement) => movement?.reference !== "KIT-COMPONENTE-" + parentMovement.id)) {
     return { outcome: "mismatch", reason: "kit_component_parent_reference_mismatch" };
   }
