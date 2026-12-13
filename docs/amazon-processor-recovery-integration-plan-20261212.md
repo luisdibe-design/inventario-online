@@ -122,5 +122,17 @@ Do not deploy until all of the following exist:
 6. Dry-run report against production data proving legacy/attempt separation and identifying existing unresolved rows.
 7. Reviewed rollback plan and explicit user approval for each production write/deployment.
 
-## Current implementation status
-This is an offline integration specification only. Pure policy helpers exist in the branch. No active Edge Function source has been edited or deployed. No SQL was applied. No order, inventory, movement, cron, or production data was changed. No new Supabase project/branch or paid resource was created.
+## Current implementation status (updated 2026-12-12)
+Offline branch work only; production remains unchanged.
+
+- Read-only snapshots of active BIKEBEAT v18 event processor, BIKEBEAT v10 recovery worker, and ODKL v4 transfer endpoint are present in the branch.
+- The BIKEBEAT event processor snapshot has a fail-closed catch path: it no longer blindly compensates ODKL transfers after an ambiguous BIKEBEAT error/timeout. It returns `ok:false`, `needs_review:true`, unknown inventory-modification state, and requires reconciliation.
+- Pure ambiguity policy and ODKL protocol-selection helpers are present. The ODKL selector blocks overlap between legacy ledger and attempt evidence, keeps legacy rows read-only, and requires exact attempt identity for attempt-scoped mutations.
+- The ODKL protocol selector's checked-in Node test file was executed: 9 tests passed.
+- BIKEBEAT reconciliation classifier and tests exist, including complete eligible-item count, exact movement identity, and fail-closed outcomes. Its adapter is not wired into the live processor.
+- Durable incidents/leases/attempt RPCs, exact attempt-scoped ODKL mutations, and recovery-worker integration are not complete. Recovery worker v10 snapshot remains unchanged; cancellation path still needs separate review.
+- SQL/Edge integration tests in isolated PostgreSQL/Deno are unavailable and have not been run. No SQL was applied.
+- No Edge Function was deployed or modified in Supabase. Active production versions remain unchanged. No order, inventory, movement, cron, or production data was changed.
+- No new Supabase project/branch or paid resource was created.
+
+The event processor snapshot is a proposed offline patch, not a deployable production release. Continue to hold deployment until every gate above is satisfied.
