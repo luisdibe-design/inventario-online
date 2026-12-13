@@ -143,3 +143,18 @@ test("all Amazon order item IDs are enumerated, including non-eligible lines", a
   assert.equal(result.complete, true);
   assert.equal(result.rows.length, 1);
 });
+
+test("stored Amazon item product or quantity mismatch is incomplete", async () => {
+  const readers = createBikebeatRestReconciliationReaders({
+    baseUrl: base, serviceRoleKey: key,
+    fetchImpl: async () => response([
+      { amazon_order_item_id: "item-1", product_id: "wrong-product", quantity_ordered: 2, movement_id: null, inventory_action_status: "pending" },
+    ], 1),
+  });
+  const result = await readers.readEligibleSaleItems({
+    orderId: "ORDER-1", allOrderItemIds: ["item-1"], eligibleItemIds: ["item-1"],
+    eligibleItems: [{ itemId: "item-1", sku: "SKU1", quantity: 1, productId: "p1", expectedReference: "AMZ-1" }],
+  });
+  assert.equal(result.complete, false);
+  assert.equal(result.reason, "amazon_item_product_or_quantity_mismatch");
+});
