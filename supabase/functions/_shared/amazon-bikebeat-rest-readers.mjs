@@ -84,7 +84,8 @@ export function createBikebeatRestReconciliationReaders({ baseUrl, serviceRoleKe
     const eligibleIds = expected?.eligibleItemIds;
     const allOrderIds = expected?.allOrderItemIds;
     const expectedItems = expected?.eligibleItems;
-    if (!Array.isArray(eligibleIds) || eligibleIds.length === 0 ||
+    if (typeof expected?.orderId !== "string" || !expected.orderId ||
+        !Array.isArray(eligibleIds) || eligibleIds.length === 0 ||
         eligibleIds.some((id) => typeof id !== "string" || !id) ||
         !Array.isArray(allOrderIds) || allOrderIds.length === 0 ||
         allOrderIds.some((id) => typeof id !== "string" || !id) ||
@@ -112,6 +113,23 @@ export function createBikebeatRestReconciliationReaders({ baseUrl, serviceRoleKe
     if (eligibleRows.length !== uniqueEligibleIds.length) {
       return { rows: [], complete: false, reason: "eligible_amazon_item_set_mismatch" };
     }
+    const expectedById = new Map(expectedItems.map((item) => [item.itemId, item]));
+    if (expectedById.size !== uniqueEligibleIds.length ||
+        uniqueEligibleIds.some((id) => !expectedById.has(id) ||
+          !expectedById.get(id)?.productId ||
+          !expectedById.get(id)?.sku ||
+          !expectedById.get(id)?.expectedReference ||
+          !Number.isFinite(Number(expectedById.get(id)?.quantity)) ||
+          Number(expectedById.get(id)?.quantity) <= 0)) {
+      return { rows: [], complete: false, reason: "expected_item_identity_set_mismatch" };
+    }
+    if (eligibleRows.some((row) => {
+      const expectedItem = expectedById.get(row.amazon_order_item_id);
+      return row.product_id !== expectedItem.productId ||
+        Number(row.quantity_ordered) !== Number(expectedItem.quantity);
+    })) {
+      return { rows: [], complete: false, reason: "amazon_item_product_or_quantity_mismatch" };
+    }
     const linkedMovementIds = [...new Set(eligibleRows.map((row) => row.movement_id).filter(Boolean))];
     let movementRows = [];
     if (linkedMovementIds.length) {
@@ -125,10 +143,6 @@ export function createBikebeatRestReconciliationReaders({ baseUrl, serviceRoleKe
       }
     }
     const movementById = new Map(movementRows.map((row) => [row.id, row]));
-    const expectedById = new Map(expectedItems.map((item) => [item.itemId, item]));
-    if (expectedById.size !== uniqueEligibleIds.length || uniqueEligibleIds.some((id) => !expectedById.has(id))) {
-      return { rows: [], complete: false, reason: "expected_item_identity_set_mismatch" };
-    }
     return {
       rows: eligibleRows.map((row) => {
         const expectedItem = expectedById.get(row.amazon_order_item_id);
