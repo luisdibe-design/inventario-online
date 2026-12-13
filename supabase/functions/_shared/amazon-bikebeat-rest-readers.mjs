@@ -112,7 +112,7 @@ export function createBikebeatRestReconciliationReaders({ baseUrl, serviceRoleKe
     if (eligibleRows.length !== uniqueEligibleIds.length) {
       return { rows: [], complete: false, reason: "eligible_amazon_item_set_mismatch" };
     }
-    const linkedMovementIds = [...new Set(itemRead.rows.map((row) => row.movement_id).filter(Boolean))];
+    const linkedMovementIds = [...new Set(eligibleRows.map((row) => row.movement_id).filter(Boolean))];
     let movementRows = [];
     if (linkedMovementIds.length) {
       const movementFilter = "id=in.(" + encodeURIComponent(quoteIn(linkedMovementIds)) + ")";
@@ -126,7 +126,7 @@ export function createBikebeatRestReconciliationReaders({ baseUrl, serviceRoleKe
     }
     const movementById = new Map(movementRows.map((row) => [row.id, row]));
     const expectedById = new Map(expectedItems.map((item) => [item.itemId, item]));
-    if (expectedById.size !== uniqueIds.length || uniqueIds.some((id) => !expectedById.has(id))) {
+    if (expectedById.size !== uniqueEligibleIds.length || uniqueEligibleIds.some((id) => !expectedById.has(id))) {
       return { rows: [], complete: false, reason: "expected_item_identity_set_mismatch" };
     }
     return {
