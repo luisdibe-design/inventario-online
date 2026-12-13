@@ -51,3 +51,7 @@ Classification unit tests are authored separately. They do not validate PostgreS
 - The SQL draft's exact replacement anchors were checked read-only against the live BIKEBEAT function: one allow-list guard and exactly two mapping predicates matched; the proposed replacements remove the old patterns. This is a text/anchor validation only, not PostgreSQL execution or a migration.
 - Ten Node unit tests for the classifier passed against a local copy of the checked-in helper and test contents. PostgreSQL transaction tests and Edge Function/Deno integration tests remain unrun.
 - No live Amazon `getOrder` call was made for this order. The production row still reflects the earlier response without `PACKAGES`/`FULFILLMENT_ORDERS`; the updated branch will request those datasets on a future authorized deployment/run.
+
+## Current mapping coverage (read-only BIKEBEAT query)
+
+Active Amazon MX BIKEBEAT mappings currently contain: 522 `easy_ship`, 110 `any`, 15 `seller_flex`, and 6 `fba`. There are no active `self_ship` rows in this result. The existing `SANSOLCRCL` row is `easy_ship` only. The 110 `any` rows can qualify for Self Ship only when they resolve uniquely and have no conflicting program mapping for the same seller SKU. Do not mass-convert the 522 Easy Ship rows to Self Ship.
