@@ -43,11 +43,11 @@ test("eligible item set mismatch is incomplete", async () => {
     fetchImpl: async () => response([], 0),
   });
   const result = await readers.readEligibleSaleItems({
-    orderId: "ORDER-1", eligibleItemIds: ["item-1"],
+    orderId: "ORDER-1", allOrderItemIds: ["item-1", "item-2"], eligibleItemIds: ["item-1"],
     eligibleItems: [{ itemId: "item-1", sku: "SKU1", quantity: 1, productId: "p1", expectedReference: "AMZ-1" }],
   });
   assert.equal(result.complete, false);
-  assert.equal(result.reason, "amazon_item_id_set_mismatch");
+  assert.equal(result.reason, "amazon_order_item_set_mismatch");
 });
 
 test("duplicate linked movement rows fail closed", async () => {
@@ -63,7 +63,7 @@ test("duplicate linked movement rows fail closed", async () => {
     },
   });
   const result = await readers.readEligibleSaleItems({
-    orderId: "ORDER-1", eligibleItemIds: ["item-1"],
+    orderId: "ORDER-1", allOrderItemIds: ["item-1", "item-2"], eligibleItemIds: ["item-1"],
     eligibleItems: [{ itemId: "item-1", sku: "SKU1", quantity: 1, productId: "p1", expectedReference: "AMZ-1" }],
   });
   assert.equal(result.complete, false);
@@ -83,7 +83,7 @@ test("all linked rows are mapped to exact item references", async () => {
     },
   });
   const result = await readers.readEligibleSaleItems({
-    orderId: "ORDER-1", eligibleItemIds: ["item-1"],
+    orderId: "ORDER-1", allOrderItemIds: ["item-1", "item-2"], eligibleItemIds: ["item-1"],
     eligibleItems: [{ itemId: "item-1", sku: "SKU1", quantity: 1, productId: "p1", expectedReference: "AMZ-1" }],
   });
   assert.equal(result.complete, true);
