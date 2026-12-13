@@ -65,8 +65,9 @@ export function createBikebeatRestReconciliationReaders({ baseUrl, serviceRoleKe
     if (!expected?.reference || !expected?.productId) {
       return { rows: [], complete: false, reason: "inbound_reference_or_product_missing" };
     }
-    const filter = "reference=eq." + encodeURIComponent(expected.reference) +
-      "&product_id=eq." + encodeURIComponent(expected.productId);
+    // Fetch every movement sharing the exact reference, including wrong-product
+    // duplicates, so identity mismatches cannot be hidden by an over-tight filter.
+    const filter = "reference=eq." + encodeURIComponent(expected.reference);
     const result = await getAll("movements?" + filter, "id,product_id,type,quantity,reference");
     return {
       rows: result.rows.map((row) => ({
@@ -80,22 +81,36 @@ export function createBikebeatRestReconciliationReaders({ baseUrl, serviceRoleKe
   }
 
   async function readEligibleSaleItems(expected) {
-    const ids = expected?.eligibleItemIds;
-    if (!Array.isArray(ids) || ids.length === 0 || ids.some((id) => typeof id !== "string" || !id)) {
-      return { rows: [], complete: false, reason: "independent_eligible_item_ids_missing" };
+    const eligibleIds = expected?.eligibleItemIds;
+    const allOrderIds = expected?.allOrderItemIds;
+    const expectedItems = expected?.eligibleItems;
+    if (!Array.isArray(eligibleIds) || eligibleIds.length === 0 ||
+        eligibleIds.some((id) => typeof id !== "string" || !id) ||
+        !Array.isArray(allOrderIds) || allOrderIds.length === 0 ||
+        allOrderIds.some((id) => typeof id !== "string" || !id) ||
+        !Array.isArray(expectedItems)) {
+      return { rows: [], complete: false, reason: "independent_order_item_enumeration_missing" };
     }
-    const uniqueIds = [...new Set(ids)];
-    if (uniqueIds.length !== ids.length) {
-      return { rows: [], complete: false, reason: "duplicate_expected_item_ids" };
+    const uniqueAllIds = [...new Set(allOrderIds)];
+    const uniqueEligibleIds = [...new Set(eligibleIds)];
+    if (uniqueAllIds.length !== allOrderIds.length ||
+        uniqueEligibleIds.length !== eligibleIds.length ||
+        uniqueEligibleIds.some((id) => !uniqueAllIds.includes(id))) {
+      return { rows: [], complete: false, reason: "expected_order_item_id_set_invalid" };
     }
-    const filter = "amazon_order_id=eq." + encodeURIComponent(expected.orderId) +
-      "&amazon_order_item_id=in.(" + encodeURIComponent(quoteIn(uniqueIds)) + ")";
+    const filter = "amazon_order_id=eq." + encodeURIComponent(expected.orderId);
     const itemRead = await getAll("amazon_order_items?" + filter,
       "amazon_order_item_id,product_id,quantity_ordered,movement_id,inventory_action_status");
     if (!itemRead.complete) return { rows: [], complete: false, reason: itemRead.reason };
     const actualIds = itemRead.rows.map((row) => row.amazon_order_item_id);
-    if (actualIds.length !== uniqueIds.length || uniqueIds.some((id) => !actualIds.includes(id))) {
-      return { rows: [], complete: false, reason: "amazon_item_id_set_mismatch", total: itemRead.total };
+    if (actualIds.length !== uniqueAllIds.length ||
+        uniqueAllIds.some((id) => !actualIds.includes(id)) ||
+        actualIds.some((id) => !uniqueAllIds.includes(id))) {
+      return { rows: [], complete: false, reason: "amazon_order_item_set_mismatch", total: itemRead.total };
+    }
+    const eligibleRows = itemRead.rows.filter((row) => uniqueEligibleIds.includes(row.amazon_order_item_id));
+    if (eligibleRows.length !== uniqueEligibleIds.length) {
+      return { rows: [], complete: false, reason: "eligible_amazon_item_set_mismatch" };
     }
     const linkedMovementIds = [...new Set(itemRead.rows.map((row) => row.movement_id).filter(Boolean))];
     let movementRows = [];
@@ -110,12 +125,12 @@ export function createBikebeatRestReconciliationReaders({ baseUrl, serviceRoleKe
       }
     }
     const movementById = new Map(movementRows.map((row) => [row.id, row]));
-    const expectedById = new Map(expected.eligibleItems.map((item) => [item.itemId, item]));
+    const expectedById = new Map(expectedItems.map((item) => [item.itemId, item]));
     if (expectedById.size !== uniqueIds.length || uniqueIds.some((id) => !expectedById.has(id))) {
       return { rows: [], complete: false, reason: "expected_item_identity_set_mismatch" };
     }
     return {
-      rows: itemRead.rows.map((row) => {
+      rows: eligibleRows.map((row) => {
         const expectedItem = expectedById.get(row.amazon_order_item_id);
         const movement = row.movement_id ? movementById.get(row.movement_id) : null;
         return {
