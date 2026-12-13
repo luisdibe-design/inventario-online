@@ -75,3 +75,13 @@ test("does not classify Amazon-fulfilled orders as Self Ship", () => {
     lineMappings: [line()],
   }).reason, "fulfilled_by_not_merchant");
 });
+
+test("rejects mixed fulfillment mappings instead of guessing Seller Flex", () => {
+  const mixed = { productId: "product-1", rows: [
+    { fulfillment_program: "seller_flex" },
+    { fulfillment_program: "easy_ship" },
+  ] };
+  const result = classifyAmazonFulfillment({ order: merchant, lineMappings: [mixed] });
+  assert.equal(result.program, "unknown");
+  assert.equal(result.eligible, false);
+});
