@@ -59,6 +59,12 @@ Integrate the existing pure safety policies into the Amazon event processor and 
 - BIKEBEAT transaction must insert transfer-in movements and process order-item sale movements atomically, preserving existing movement triggers, reserve logic, and kit behavior.
 - Successful HTTP response is not enough; validate business result and reconcile movement evidence.
 
+### F0.1. Supabase REST reader contract and kit boundary
+- The branch now contains a read-only REST reader using the BIKEBEAT service-role credential only inside the Edge Function. It requests `Prefer: count=exact`, uses bounded `Range` pages, and refuses completeness when `Content-Range` is absent, totals change, a page is empty early, or the page cap is reached.
+- Inbound lookup fetches every row with the exact reference, deliberately without filtering product_id, so duplicate references attached to a different product remain visible and can be rejected by the classifier.
+- Sale lookup enumerates the entire persisted order-item set and compares it to all order-item IDs independently supplied from the Amazon API response. It then verifies the eligible item subset and fetches every linked movement by ID. It never trusts a partial page or a DB-only item count.
+- This direct-item reader is valid only when the transferred physical SKU is also the mapped Amazon line product. Virtual kit components are a different evidence shape: the current stock trigger creates component exits with `KIT-COMPONENTE-{kit movement UUID}`, not the Amazon `AMZ-{order}-{itemId}` reference. Therefore kit-component reconciliation needs its own explicit parent-movement-to-component-movement join and must remain `unknown` until that relationship is proven. Never infer a kit component debit from a parent line alone.
+
 ### F0. Read-only reconciliation adapter boundary
 - The pure adapter `amazon-bikebeat-reconciliation-adapter.mjs` now coordinates two injected read-only readers: exact inbound movement evidence and the complete eligible sale-item set.
 - Each reader must return `{ rows, complete: true }`; `complete` is valid only after every page is read and the total is independently verified. A missing reader, timeout, malformed result, or incomplete page returns `unknown`.
