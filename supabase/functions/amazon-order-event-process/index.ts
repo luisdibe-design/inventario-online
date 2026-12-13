@@ -1,3 +1,4 @@
+import { classifyAmbiguousSagaFailure } from "../_shared/amazon-event-failure-policy.mjs";
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 
 const MARKETPLACE_ID = "A1AM78C64UM0Y8";
@@ -224,17 +225,13 @@ Deno.serve(async(req:Request)=>{
             // Fail closed: an HTTP/RPC error does not prove the BIKEBEAT transaction rolled back.
             // ODKL debit may already be committed even if its response or BIKEBEAT response was lost.
             // Preserve every debit and require read-only reconciliation before any compensation.
-            const possibleOdklEffects=plan.transfers.map((t:any)=>({
-              sku:t.sku,quantity:t.quantity,
-              debit_state:t.alreadyDebited?"preexisting_debit":"created_or_outcome_unknown",
-              compensation:"not_attempted_pending_bikebeat_reconciliation"
-            }));
+            const failure=classifyAmbiguousSagaFailure({transfers:plan.transfers,detail:e});
             return json(200,{ok:false,order_id:orderId,order_status:status,fulfillment_program:fulfillmentProgram,
               items_saved:itemRows.length,
-              inventory_result:{ok:false,action:"manual_review",reason:"interbase_saga_outcome_unknown",detail:String(e).slice(0,700)},
-              interbase_results:possibleOdklEffects,needs_review:true,
-              inventory_modified:null,odkl_inventory_may_be_modified:true,
-              compensation_performed:false,reconciliation_required:true,
+              inventory_result:{ok:false,action:failure.action,reason:failure.reason,detail:failure.detail},
+              interbase_results:failure.possibleOdklEffects,needs_review:true,
+              inventory_modified:null,odkl_inventory_may_be_modified:failure.odklInventoryMayBeModified,
+              compensation_performed:false,reconciliation_required:failure.reconciliationRequired,
               rate_limit:rateLimit,amazon_request_id:requestId});
           }
         }
