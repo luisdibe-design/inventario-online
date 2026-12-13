@@ -137,8 +137,6 @@ Deno.serve(async(req:Request)=>{
     if(!order||order.orderId!==orderId)return json(502,{ok:false,stage:"get_order",error:"order_not_found_in_amazon_response",retryable:true});
     const items=Array.isArray(order.orderItems)?order.orderItems:[];
     const programs=[...(Array.isArray(order.programs)?order.programs:[]),...(Array.isArray(order.shippingPrograms)?order.shippingPrograms:[])].map((x:any)=>String(x).toUpperCase());
-    const easy=programs.some((x:string)=>x.includes("EASY_SHIP"));
-    const explicitFlex=programs.some((x:string)=>x.includes("SELLER_FLEX")||x.includes("SELLERFLEX"));
     const skus=[...new Set(items.map((it:any)=>it.product?.sellerSku).filter((x:any)=>typeof x==="string"&&x.length>0))];
     let maps:any[]=[];
     if(skus.length){
