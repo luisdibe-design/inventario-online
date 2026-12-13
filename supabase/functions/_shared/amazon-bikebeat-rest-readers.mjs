@@ -178,5 +178,30 @@ export function createBikebeatRestReconciliationReaders({ baseUrl, serviceRoleKe
     };
   }
 
-  return { readInbound, readEligibleSaleItems };
+
+  async function readKitComponentMovements(parentMovementIds) {
+    if (!Array.isArray(parentMovementIds) || parentMovementIds.length === 0 ||
+        parentMovementIds.some((id) => typeof id !== "string" || !id) ||
+        new Set(parentMovementIds).size !== parentMovementIds.length) {
+      return { rows: [], complete: false, reason: "kit_parent_movement_id_set_invalid" };
+    }
+    const references = parentMovementIds.map((id) => "KIT-COMPONENTE-" + id);
+    const filter = "reference=in.(" + encodeURIComponent(quoteIn(references)) + ")";
+    const result = await getAll("movements?" + filter, "id,product_id,type,quantity,reference");
+    if (!result.complete) return { rows: result.rows, complete: false, reason: result.reason };
+    const allowed = new Set(references);
+    if (result.rows.some((row) => !allowed.has(row.reference))) {
+      return { rows: result.rows, complete: false, reason: "kit_component_reference_outside_requested_set" };
+    }
+    return {
+      rows: result.rows.map((row) => ({
+        id: row.id, productId: row.product_id, type: row.type,
+        quantity: row.quantity, reference: row.reference,
+      })),
+      complete: true,
+      total: result.total,
+    };
+  }
+
+  return { readInbound, readEligibleSaleItems, readKitComponentMovements };
 }
