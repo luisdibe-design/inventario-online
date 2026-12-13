@@ -35,9 +35,17 @@ The branch copy imports a pure policy helper:
 
 Three local Node behavior checks passed for ambiguous failure, pre-existing debit ownership, and no-transfer cases.
 
+## Additional offline work in this stage
+
+- Added `amazon-bikebeat-reconciliation-adapter.mjs`: it coordinates injected read-only inbound-movement and eligible-sale-item readers. Both must explicitly confirm complete enumeration; missing readers, incomplete pages, malformed results, or exceptions remain `unknown`.
+- Added five adapter tests. Five local Node tests passed for complete evidence, incomplete reads, reader exceptions, missing readers, and eligible-item count mismatch. The tests were run against local copies of the authored helper logic; this is not an isolated Supabase/PostgreSQL integration test.
+- Added ODKL protocol selector and tests. The selector blocks overlapping legacy/attempt evidence, preserves legacy records as read-only, and requires exact attempt identity for new mutations. Nine tests passed in the prior stage.
+- Added same-SKU multi-line reconciliation tests to require each Amazon item line to have its own exact sale movement reference.
+- Updated the integration plan with the adapter boundary and the required complete-enumeration contract.
+
 ## Not yet implemented
 
-- The read-only reconciliation adapter is not yet wired into the Edge Function.
+- The read-only adapter is not wired to real Supabase REST readers or the Edge Function. Production pagination, exact query filters, independently verified counts, and RLS/service-role behavior still require implementation.
 - Automatic attempt-scoped ODKL debit/compensation is not implemented.
 - Durable incident/lease/attempt state is not wired.
 - Recovery worker v10 remains an unchanged snapshot; its blanket 24-hour recovery_attempted_at cooldown remains a known issue.
