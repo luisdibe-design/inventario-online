@@ -110,3 +110,33 @@ test("pagination must finish every page and verify the exact aggregate count", a
   assert.equal(result.rows.length, 501);
   assert.equal(calls, 2);
 });
+
+test("inbound reader exposes wrong-product duplicate for classifier rejection", async () => {
+  const readers = createBikebeatRestReconciliationReaders({
+    baseUrl: base, serviceRoleKey: key,
+    fetchImpl: async () => response([
+      { id: "in-wrong", product_id: "other-product", type: "entrada", quantity: 2, reference: "IN-1" },
+    ], 1),
+  });
+  const result = await readers.readInbound({
+    reference: "IN-1", productId: "p1", sku: "SKU1",
+  });
+  assert.equal(result.complete, true);
+  assert.equal(result.rows[0].productId, "other-product");
+});
+
+test("all Amazon order item IDs are enumerated, including non-eligible lines", async () => {
+  const readers = createBikebeatRestReconciliationReaders({
+    baseUrl: base, serviceRoleKey: key,
+    fetchImpl: async () => response([
+      { amazon_order_item_id: "item-1", product_id: "p1", quantity_ordered: 1, movement_id: "m1", inventory_action_status: "recorded" },
+      { amazon_order_item_id: "item-2", product_id: null, quantity_ordered: 1, movement_id: null, inventory_action_status: "not_applicable" },
+    ], 2),
+  });
+  const result = await readers.readEligibleSaleItems({
+    orderId: "ORDER-1", allOrderItemIds: ["item-1", "item-2"], eligibleItemIds: ["item-1"],
+    eligibleItems: [{ itemId: "item-1", sku: "SKU1", quantity: 1, productId: "p1", expectedReference: "AMZ-1" }],
+  });
+  assert.equal(result.complete, true);
+  assert.equal(result.rows.length, 1);
+});
