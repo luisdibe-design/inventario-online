@@ -36,13 +36,6 @@ export function classifyAmazonFulfillment({ order = {}, lineMappings = [] } = {}
   if (programs.includes("DELIVERY_BY_AMAZON")) {
     return { program: "unknown", eligible: false, reason: "delivery_by_amazon_not_in_enabled_scope" };
   }
-  if (!lineMappings.length || !lineMappings.every((line) =>
-    line?.productId && Array.isArray(line.rows) && line.rows.length > 0 &&
-    line.rows.every((row) => ["SELF_SHIP", "ANY"].includes(norm(row.fulfillment_program)))
-  )) {
-    return { program: "unknown", eligible: false, reason: "self_ship_mapping_not_confirmed_for_every_line" };
-  }
-
   // A conflicting Easy Ship mapping means the same seller SKU has not yet been
   // explicitly authorized for Self Ship. Do not infer a channel from MERCHANT alone.
   if (lineMappings.some((line) => line.rows.some((row) =>
@@ -50,6 +43,13 @@ export function classifyAmazonFulfillment({ order = {}, lineMappings = [] } = {}
   ))) {
     return { program: "unknown", eligible: false, reason: "self_ship_conflicts_with_easy_ship_mapping" };
   }
+  if (!lineMappings.length || !lineMappings.every((line) =>
+    line?.productId && Array.isArray(line.rows) && line.rows.length > 0 &&
+    line.rows.every((row) => ["SELF_SHIP", "ANY"].includes(norm(row.fulfillment_program)))
+  )) {
+    return { program: "unknown", eligible: false, reason: "self_ship_mapping_not_confirmed_for_every_line" };
+  }
+
 
   return { program: "self_ship", eligible: true, reason: "merchant_fulfilled_with_explicit_self_ship_mapping" };
 }
