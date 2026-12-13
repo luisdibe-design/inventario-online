@@ -55,3 +55,5 @@ Classification unit tests are authored separately. They do not validate PostgreS
 ## Current mapping coverage (read-only BIKEBEAT query)
 
 Active Amazon MX BIKEBEAT mappings currently contain: 522 `easy_ship`, 110 `any`, 15 `seller_flex`, and 6 `fba`. There are no active `self_ship` rows in this result. The existing `SANSOLCRCL` row is `easy_ship` only. The 110 `any` rows can qualify for Self Ship only when they resolve uniquely and have no conflicting program mapping for the same seller SKU. Do not mass-convert the 522 Easy Ship rows to Self Ship.
+
+A follow-up read-only check found all 110 `any` seller SKUs have no concurrent `easy_ship` or `seller_flex` mapping rows. Those 110 are candidates for Self Ship classification without changing their mapping records, provided each order line resolves to one active BIKEBEAT product. This does not establish that every Self Ship listing is covered; the remaining 522 Easy Ship-only mappings are intentionally not auto-authorized for Self Ship.
