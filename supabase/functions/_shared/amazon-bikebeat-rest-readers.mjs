@@ -5,12 +5,16 @@ const PAGE_SIZE = 500;
 
 function parseContentRange(value) {
   if (!value) return null;
-  const match = /^(?:\d+-\d+|\*)\/(\d+|\*)$/.exec(value.trim());
-  if (!match || match[1] === "*") return null;
-  const total = Number(match[1]);
-  return Number.isSafeInteger(total) && total >= 0 ? total : null;
+  const match = /^(?:(\\d+)-(\\d+)|\\*)\\/(\\d+|\\*)$/.exec(value.trim());
+  if (!match || match[3] === "*") return null;
+  const total = Number(match[3]);
+  if (!Number.isSafeInteger(total) || total < 0) return null;
+  if (match[1] === undefined) return total === 0 ? { start: null, end: null, total } : null;
+  const start = Number(match[1]);
+  const end = Number(match[2]);
+  if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || end < start) return null;
+  return { start, end, total };
 }
-
 function quoteIn(values) {
   return values.map((value) => '"' + String(value).replace(/\\/g, "\\\\").replace(/"/g, '\\"') + '"').join(",");
 }
@@ -38,14 +42,23 @@ export function createBikebeatRestReconciliationReaders({ baseUrl, serviceRoleKe
         },
       });
       if (!response.ok) throw new Error("reconciliation_rest_" + response.status);
-      const total = parseContentRange(response.headers.get("content-range"));
-      if (total === null) return { rows: all, complete: false, reason: "content_range_total_missing" };
-      if (expectedTotal !== null && total !== expectedTotal) {
+      const range = parseContentRange(response.headers.get("content-range"));
+      if (range === null) return { rows: all, complete: false, reason: "content_range_invalid_or_missing" };
+      if (expectedTotal !== null && range.total !== expectedTotal) {
         return { rows: all, complete: false, reason: "content_range_total_changed" };
       }
-      expectedTotal = total;
+      expectedTotal = range.total;
       const rows = await response.json();
       if (!Array.isArray(rows)) return { rows: all, complete: false, reason: "rest_payload_not_array" };
+      if (rows.length === 0) {
+        if (offset === 0 && expectedTotal === 0 && range.start === null) {
+          return { rows: [], complete: true, total: 0 };
+        }
+        return { rows: all, complete: false, reason: "unexpected_empty_page", total: expectedTotal };
+      }
+      if (range.start !== offset || range.end - range.start + 1 !== rows.length) {
+        return { rows: all, complete: false, reason: "content_range_page_mismatch", total: expectedTotal };
+      }
       all.push(...rows);
       if (all.length >= expectedTotal) {
         return {
