@@ -1,0 +1,140 @@
+// Read-only Supabase REST readers for Amazon BIKEBEAT reconciliation.
+// No writes, retries, compensation, or stock operations are performed here.
+// Callers must provide the independently enumerated eligible Amazon item IDs.
+const PAGE_SIZE = 500;
+
+function parseContentRange(value) {
+  if (!value) return null;
+  const match = /^(?:\d+-\d+|\*)\/(\d+|\*)$/.exec(value.trim());
+  if (!match || match[1] === "*") return null;
+  const total = Number(match[1]);
+  return Number.isSafeInteger(total) && total >= 0 ? total : null;
+}
+
+function quoteIn(values) {
+  return values.map((value) => '"' + String(value).replace(/\\/g, "\\\\").replace(/"/g, '\\"') + '"').join(",");
+}
+
+export function createBikebeatRestReconciliationReaders({ baseUrl, serviceRoleKey, fetchImpl = fetch }) {
+  if (!baseUrl || !serviceRoleKey || typeof fetchImpl !== "function") {
+    throw new Error("reconciliation_rest_reader_configuration_invalid");
+  }
+  const root = baseUrl.replace(/\/$/, "") + "/rest/v1/";
+  async function getAll(path, select) {
+    const all = [];
+    let offset = 0;
+    let expectedTotal = null;
+    for (let page = 0; page < 100; page++) {
+      const url = new URL(root + path);
+      url.searchParams.set("select", select);
+      const response = await fetchImpl(url, {
+        method: "GET",
+        headers: {
+          apikey: serviceRoleKey,
+          Authorization: "Bearer " + serviceRoleKey,
+          Prefer: "count=exact",
+          Range: offset + "-" + (offset + PAGE_SIZE - 1),
+          "Range-Unit": "items",
+        },
+      });
+      if (!response.ok) throw new Error("reconciliation_rest_" + response.status);
+      const total = parseContentRange(response.headers.get("content-range"));
+      if (total === null) return { rows: all, complete: false, reason: "content_range_total_missing" };
+      if (expectedTotal !== null && total !== expectedTotal) {
+        return { rows: all, complete: false, reason: "content_range_total_changed" };
+      }
+      expectedTotal = total;
+      const rows = await response.json();
+      if (!Array.isArray(rows)) return { rows: all, complete: false, reason: "rest_payload_not_array" };
+      all.push(...rows);
+      if (all.length >= expectedTotal) {
+        return {
+          rows: all,
+          complete: all.length === expectedTotal,
+          reason: all.length === expectedTotal ? undefined : "row_count_exceeds_exact_total",
+          total: expectedTotal,
+        };
+      }
+      if (rows.length === 0) return { rows: all, complete: false, reason: "unexpected_empty_page", total: expectedTotal };
+      offset += rows.length;
+    }
+    return { rows: all, complete: false, reason: "pagination_page_limit", total: expectedTotal };
+  }
+
+  async function readInbound(expected) {
+    if (!expected?.reference || !expected?.productId) {
+      return { rows: [], complete: false, reason: "inbound_reference_or_product_missing" };
+    }
+    const filter = "reference=eq." + encodeURIComponent(expected.reference) +
+      "&product_id=eq." + encodeURIComponent(expected.productId);
+    const result = await getAll("movements?" + filter, "id,product_id,type,quantity,reference");
+    return {
+      rows: result.rows.map((row) => ({
+        id: row.id, productId: row.product_id, type: row.type,
+        quantity: row.quantity, reference: row.reference, sku: expected.sku,
+      })),
+      complete: result.complete,
+      reason: result.reason,
+      total: result.total,
+    };
+  }
+
+  async function readEligibleSaleItems(expected) {
+    const ids = expected?.eligibleItemIds;
+    if (!Array.isArray(ids) || ids.length === 0 || ids.some((id) => typeof id !== "string" || !id)) {
+      return { rows: [], complete: false, reason: "independent_eligible_item_ids_missing" };
+    }
+    const uniqueIds = [...new Set(ids)];
+    if (uniqueIds.length !== ids.length) {
+      return { rows: [], complete: false, reason: "duplicate_expected_item_ids" };
+    }
+    const filter = "amazon_order_id=eq." + encodeURIComponent(expected.orderId) +
+      "&amazon_order_item_id=in.(" + encodeURIComponent(quoteIn(uniqueIds)) + ")";
+    const itemRead = await getAll("amazon_order_items?" + filter,
+      "amazon_order_item_id,product_id,quantity_ordered,movement_id,inventory_action_status");
+    if (!itemRead.complete) return { rows: [], complete: false, reason: itemRead.reason };
+    const actualIds = itemRead.rows.map((row) => row.amazon_order_item_id);
+    if (actualIds.length !== uniqueIds.length || uniqueIds.some((id) => !actualIds.includes(id))) {
+      return { rows: [], complete: false, reason: "amazon_item_id_set_mismatch", total: itemRead.total };
+    }
+    const linkedMovementIds = [...new Set(itemRead.rows.map((row) => row.movement_id).filter(Boolean))];
+    let movementRows = [];
+    if (linkedMovementIds.length) {
+      const movementFilter = "id=in.(" + encodeURIComponent(quoteIn(linkedMovementIds)) + ")";
+      const movementRead = await getAll("movements?" + movementFilter,
+        "id,product_id,type,quantity,reference");
+      if (!movementRead.complete) return { rows: [], complete: false, reason: movementRead.reason };
+      movementRows = movementRead.rows;
+      if (movementRows.length !== linkedMovementIds.length) {
+        return { rows: [], complete: false, reason: "linked_movement_set_mismatch" };
+      }
+    }
+    const movementById = new Map(movementRows.map((row) => [row.id, row]));
+    const expectedById = new Map(expected.eligibleItems.map((item) => [item.itemId, item]));
+    if (expectedById.size !== uniqueIds.length || uniqueIds.some((id) => !expectedById.has(id))) {
+      return { rows: [], complete: false, reason: "expected_item_identity_set_mismatch" };
+    }
+    return {
+      rows: itemRead.rows.map((row) => {
+        const expectedItem = expectedById.get(row.amazon_order_item_id);
+        const movement = row.movement_id ? movementById.get(row.movement_id) : null;
+        return {
+          sku: expectedItem.sku,
+          quantity: expectedItem.quantity,
+          status: row.inventory_action_status,
+          movementId: row.movement_id,
+          expectedReference: expectedItem.expectedReference,
+          productId: expectedItem.productId,
+          movement: movement ? {
+            id: movement.id, productId: movement.product_id, type: movement.type,
+            quantity: movement.quantity, reference: movement.reference, sku: expectedItem.sku,
+          } : null,
+        };
+      }),
+      complete: true,
+      total: itemRead.total,
+    };
+  }
+
+  return { readInbound, readEligibleSaleItems };
+}
