@@ -43,7 +43,7 @@ test("classifies Self Ship only with MERCHANT and explicit self_ship mapping on 
 test("does not infer Self Ship from MERCHANT without explicit mapping", () => {
   assert.equal(classifyAmazonFulfillment({
     order: merchant, lineMappings: [line("easy_ship")],
-  }).reason, "self_ship_mapping_not_confirmed_for_every_line");
+  }).reason, "self_ship_conflicts_with_easy_ship_mapping");
 });
 
 test("keeps current SANSOLCRCL order unknown due Easy Ship mapping conflict", () => {
@@ -53,7 +53,7 @@ test("keeps current SANSOLCRCL order unknown due Easy Ship mapping conflict", ()
   });
   assert.equal(result.program, "unknown");
   assert.equal(result.eligible, false);
-  assert.equal(result.reason, "self_ship_mapping_not_confirmed_for_every_line");
+  assert.equal(result.reason, "self_ship_conflicts_with_easy_ship_mapping");
 });
 
 test("does not allow an unmapped line in a multi-item Self Ship order", () => {
