@@ -52,6 +52,14 @@ Three local Node behavior checks passed for ambiguous failure, pre-existing debi
 - Cancellation path still uses the existing legacy reverse/compensate workflow and requires a separate safety review before changing.
 - SQL/Edge integration tests have not been run in isolated PostgreSQL.
 
+## Supabase REST reader work (current stage)
+
+- Inspected BIKEBEAT schema read-only: `amazon_order_items` contains order/item IDs, product_id, quantity_ordered, movement_id, and inventory_action_status; `movements` contains movement identity, product_id, type, quantity, reference, and order_ref. Existing RLS policies allow authenticated app-role SELECT; Edge Function service-role access is used only server-side.
+- Confirmed the active movement trigger expands virtual kits using component movement references `KIT-COMPONENTE-{parent movement UUID}`, so a kit component cannot be verified using the direct Amazon item reference. Kit reconciliation is explicitly held out until parent/component linkage is proven.
+- Added a paginated, read-only REST reader with exact-count Content-Range validation, full order-item enumeration against independently supplied Amazon item IDs, exact inbound-reference lookup (including wrong-product duplicates), and linked movement verification.
+- Added reader tests for missing exact counts, full order-item set comparison, linked movement completeness, pagination, wrong-product duplicate visibility, and non-eligible order lines. These tests are authored but have not yet been executed against the exact checked-in files in a Deno/Supabase environment.
+- The REST reader is not wired to the production event processor. No live query was run against customer order rows; only schema metadata and function definitions were inspected.
+
 ## Production boundary
 
 No Supabase function was deployed or modified. The active versions remain BIKEBEAT event processor v18, BIKEBEAT review recovery v10, and ODKL interbase-transfer v4 at the time of inspection. No SQL, cron, inventory, order, or movement data was changed. No paid resource or new Supabase project/branch was created.
