@@ -128,10 +128,13 @@ test("inbound reader exposes wrong-product duplicate for classifier rejection", 
 test("all Amazon order item IDs are enumerated, including non-eligible lines", async () => {
   const readers = createBikebeatRestReconciliationReaders({
     baseUrl: base, serviceRoleKey: key,
-    fetchImpl: async () => response([
-      { amazon_order_item_id: "item-1", product_id: "p1", quantity_ordered: 1, movement_id: "m1", inventory_action_status: "recorded" },
-      { amazon_order_item_id: "item-2", product_id: null, quantity_ordered: 1, movement_id: null, inventory_action_status: "not_applicable" },
-    ], 2),
+    fetchImpl: async (url) => {
+      if (String(url).includes("amazon_order_items")) return response([
+        { amazon_order_item_id: "item-1", product_id: "p1", quantity_ordered: 1, movement_id: "m1", inventory_action_status: "recorded" },
+        { amazon_order_item_id: "item-2", product_id: null, quantity_ordered: 1, movement_id: null, inventory_action_status: "not_applicable" },
+      ], 2);
+      return response([{ id: "m1", product_id: "p1", type: "salida", quantity: 1, reference: "AMZ-1" }], 1);
+    },
   });
   const result = await readers.readEligibleSaleItems({
     orderId: "ORDER-1", allOrderItemIds: ["item-1", "item-2"], eligibleItemIds: ["item-1"],
