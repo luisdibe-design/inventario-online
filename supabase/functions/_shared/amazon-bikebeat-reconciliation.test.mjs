@@ -124,3 +124,41 @@ test("product identity mismatch never counts as committed", () => {
   });
   assert.equal(result.outcome, "unknown");
 });
+
+
+test("multiple same-SKU order lines require each distinct item reference and movement", () => {
+  const second = {
+    ...sale,
+    movementId: "sale-2",
+    expectedReference: "AMZ-701-1234567-1234567-ITEM-2",
+    movement: {
+      id: "sale-2", type: "salida", sku: "SKU-A", quantity: 1,
+      reference: "AMZ-701-1234567-1234567-ITEM-2",
+    },
+    quantity: 1,
+  };
+  const result = classifyBikebeatTransferOutcome({
+    readComplete: true,
+    expectedInbound: { ...inbound, quantity: 3 },
+    inboundMatches: [{ ...inbound, quantity: 3 }],
+    eligibleSaleItems: [sale, second],
+    expectedEligibleSaleItemCount: 2,
+  });
+  assert.equal(result.outcome, "committed");
+  assert.deepEqual(result.verifiedSaleMovementIds, ["sale-1", "sale-2"]);
+});
+
+test("same-SKU order lines with duplicated movement linkage are not complete evidence", () => {
+  const duplicateLink = {
+    ...sale,
+    expectedReference: "AMZ-701-1234567-1234567-ITEM-2",
+  };
+  const result = classifyBikebeatTransferOutcome({
+    readComplete: true,
+    expectedInbound: { ...inbound, quantity: 4 },
+    inboundMatches: [{ ...inbound, quantity: 4 }],
+    eligibleSaleItems: [sale, duplicateLink],
+    expectedEligibleSaleItemCount: 2,
+  });
+  assert.equal(result.outcome, "unknown");
+});
