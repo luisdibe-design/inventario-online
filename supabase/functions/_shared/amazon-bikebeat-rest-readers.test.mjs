@@ -5,7 +5,7 @@ import { createBikebeatRestReconciliationReaders } from "./amazon-bikebeat-rest-
 function response(rows, total, status = 200) {
   return new Response(JSON.stringify(rows), {
     status,
-    headers: { "content-range": "0-" + Math.max(0, rows.length - 1) + "/" + total },
+    headers: { "content-range": rows.length === 0 && total === 0 ? "*/0" : "0-" + (rows.length - 1) + "/" + total },
   });
 }
 const base = "https://example.supabase.co";
@@ -34,7 +34,7 @@ test("missing exact Content-Range total is incomplete", async () => {
   });
   const result = await readers.readInbound({ reference: "IN-1", productId: "p1", sku: "SKU1" });
   assert.equal(result.complete, false);
-  assert.equal(result.reason, "content_range_total_missing");
+  assert.equal(result.reason, "content_range_invalid_or_missing");
 });
 
 test("eligible item set mismatch is incomplete", async () => {
