@@ -2910,18 +2910,37 @@ async function report(){
     const dbType=type==='out'?'salida':'entrada';
     // movement_date es timestamptz: convertir medianoche local a UTC para filtrar días de México.
     const bounds=reportLocalDateBounds(range.from,range.to);
-    // Supabase/PostgREST puede limitar cada respuesta a 1,000 filas. Paginar hasta
-    // recibir una página incompleta garantiza que el reporte y Excel incluyan todo el periodo.
+    // Supabase/PostgREST puede limitar cada respuesta a 1,000 filas. Paginar
+    // tanto la consulta local como el respaldo de fechas antiguas a medianoche UTC.
     const movementRows=[];
-    let movementError=null;
-    for(let offset=0;offset<1000000;offset+=1000){
-      const page=await supa.from('movements').select('id,movement_date,type,quantity,unit_price,order_ref,reference,channel,notes,customer_id,supplier_id,products(name,sku,barcode),suppliers(name),customers(name)').eq('type',dbType).gte('movement_date',bounds.start).lt('movement_date',bounds.end).order('movement_date',{ascending:false}).order('id',{ascending:false}).range(offset,offset+999);
-      if(page.error){movementError=page.error;break}
-      const batch=page.data||[];
-      movementRows.push(...batch);
-      if(batch.length<1000)break;
-    }
+    const movementSeen=new Set();
+    const readMovementPages=async(start,end,legacyMidnightOnly=false)=>{
+      for(let offset=0;offset<1000000;offset+=1000){
+        const page=await supa.from('movements').select('id,movement_date,type,quantity,unit_price,order_ref,reference,channel,notes,customer_id,supplier_id,products(name,sku,barcode),suppliers(name),customers(name)').eq('type',dbType).gte('movement_date',start).lt('movement_date',end).order('movement_date',{ascending:false}).order('id',{ascending:false}).range(offset,offset+999);
+        if(page.error)return page.error;
+        const batch=page.data||[];
+        for(const row of batch){
+          if(legacyMidnightOnly){
+            const stamp=Date.parse(row.movement_date||'');
+            if(!Number.isFinite(stamp)||stamp%86400000!==0)continue;
+          }
+          if(!movementSeen.has(row.id)){movementSeen.add(row.id);movementRows.push(row);}
+        }
+        if(batch.length<1000)break;
+      }
+      return null;
+    };
+    let movementError=await readMovementPages(bounds.start,bounds.end);
     if(movementError){msg.textContent='Error al consultar movimientos: '+movementError.message;return}
+    // Compatibilidad con registros históricos guardados como YYYY-MM-DDT00:00:00Z.
+    // Esas filas representan la fecha calendario UTC escrita originalmente y quedarían
+    // fuera del rango local (UTC-6); se agregan solo si la hora es exactamente 00:00Z.
+    const legacyStart=range.from+'T00:00:00.000Z';
+    const legacyEndDate=new Date(range.to+'T00:00:00.000Z');
+    legacyEndDate.setUTCDate(legacyEndDate.getUTCDate()+1);
+    movementError=await readMovementPages(legacyStart,legacyEndDate.toISOString(),true);
+    if(movementError){msg.textContent='Error al recuperar movimientos históricos: '+movementError.message;return}
+    movementRows.sort((a,b)=>Date.parse(b.movement_date)-Date.parse(a.movement_date)||String(b.id).localeCompare(String(a.id)));
     // Los consumos automáticos de componentes usan KIT-COMPONENTE-<id del movimiento principal>.
     // Recuperar cliente/canal del movimiento de venta del kit, sin tocar los registros históricos.
     const parentIds=[...new Set(movementRows.map(m=>{const match=String(m.reference||'').match(/^KIT-COMPONENTE-([0-9a-f-]{36})$/i);return match?match[1]:null}).filter(Boolean))];
