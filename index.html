@@ -2910,9 +2910,18 @@ async function report(){
     const dbType=type==='out'?'salida':'entrada';
     // movement_date es timestamptz: convertir medianoche local a UTC para filtrar días de México.
     const bounds=reportLocalDateBounds(range.from,range.to);
-    const {data,error}=await supa.from('movements').select('id,movement_date,type,quantity,unit_price,order_ref,reference,channel,notes,customer_id,supplier_id,products(name,sku,barcode),suppliers(name),customers(name)').eq('type',dbType).gte('movement_date',bounds.start).lt('movement_date',bounds.end).order('movement_date',{ascending:false}).limit(5000);
-    if(error){msg.textContent='Error: '+error.message;return}
-    const movementRows=data||[];
+    // Supabase/PostgREST puede limitar cada respuesta a 1,000 filas. Paginar hasta
+    // recibir una página incompleta garantiza que el reporte y Excel incluyan todo el periodo.
+    const movementRows=[];
+    let movementError=null;
+    for(let offset=0;offset<1000000;offset+=1000){
+      const page=await supa.from('movements').select('id,movement_date,type,quantity,unit_price,order_ref,reference,channel,notes,customer_id,supplier_id,products(name,sku,barcode),suppliers(name),customers(name)').eq('type',dbType).gte('movement_date',bounds.start).lt('movement_date',bounds.end).order('movement_date',{ascending:false}).order('id',{ascending:false}).range(offset,offset+999);
+      if(page.error){movementError=page.error;break}
+      const batch=page.data||[];
+      movementRows.push(...batch);
+      if(batch.length<1000)break;
+    }
+    if(movementError){msg.textContent='Error al consultar movimientos: '+movementError.message;return}
     // Los consumos automáticos de componentes usan KIT-COMPONENTE-<id del movimiento principal>.
     // Recuperar cliente/canal del movimiento de venta del kit, sin tocar los registros históricos.
     const parentIds=[...new Set(movementRows.map(m=>{const match=String(m.reference||'').match(/^KIT-COMPONENTE-([0-9a-f-]{36})$/i);return match?match[1]:null}).filter(Boolean))];
