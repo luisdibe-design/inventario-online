@@ -194,7 +194,7 @@
 <div id="amazonFbaStatus" class="status">Selecciona el CSV de Amazon Full.</div><div id="amazonFbaSummary" class="full-inbound-summary"></div>
 <div class="row" style="margin-top:12px;align-items:end"><label style="flex:1">Buscar<input id="amazonFbaSearch" type="search" oninput="renderAmazonFbaRows()" placeholder="SKU, título o ASIN"></label><button class="ghost" type="button" onclick="exportAmazonFbaCsv()">Exportar revisión</button></div>
 <div id="amazonFbaRows" class="full-inbound-table-wrap"></div>
-<div class="row" style="margin-top:12px"><button type="button" onclick="previewAmazonFbaInventory()">Calcular inventario BIKEBEAT → ODKL</button><button type="button" id="amazonFbaConfirmBtn" disabled onclick="confirmAmazonFbaInventory()">Confirmar descuento y registrar movimientos</button></div><div id="amazonFbaInventoryStatus" class="status"></div><div id="amazonFbaInventoryPlan" class="full-inbound-table-wrap"></div>
+<div class="row" style="margin-top:12px"><button type="button" onclick="previewAmazonFbaInventory()">Calcular inventario BIKEBEAT → ODKL</button><button type="button" id="amazonFbaExportPlanBtn" disabled onclick="exportAmazonFbaInventoryPlan()">Exportar plan a Excel</button><button type="button" id="amazonFbaConfirmBtn" disabled onclick="confirmAmazonFbaInventory()">Confirmar descuento y registrar movimientos</button></div><div id="amazonFbaInventoryStatus" class="status"></div><div id="amazonFbaInventoryPlan" class="full-inbound-table-wrap"></div>
 <div class="status" style="margin-top:10px">El cálculo es de solo lectura. Todavía no ejecuta descuentos.</div>
 </section>
 <section id="amazonMappings" class="card hidden app-screen">
@@ -4544,6 +4544,20 @@ async function saveAmazonFbaMapping(i){
 function exportAmazonFbaCsv(){if(!amazonFbaRows.length){alert("Primero lee un CSV.");return;}const ws=XLSX.utils.json_to_sheet(amazonFbaRows),wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,"Amazon FBA");XLSX.writeFile(wb,"revision_amazon_fba.csv",{bookType:"csv"});}
 
 async 
+
+function exportAmazonFbaInventoryPlan(){
+ const plan=window.amazonFbaInventoryPlan||[],skipped=window.amazonFbaInventorySkipped||[];
+ if(!plan.length||skipped.length){alert("Primero calcula un plan completo sin omitidos.");return;}
+ const makeRows=(base)=>{const idKey=base==="bikebeat"?"bikebeatProductId":"odklProductId",stockKey=base==="bikebeat"?"bikebeatStock":"odklStock",deductKey=base==="bikebeat"?"bikebeatDeduct":"odklDeduct",map=new Map();
+  for(const r of plan){if(!r[idKey])continue;const k=String(r[idKey]);const x=map.get(k)||{"SKU interno":r.componentSku,"Descripción":r.componentName||"","Existencia inicial":Number(r[stockKey])||0,"Cantidad a descontar":0};x["Cantidad a descontar"]+=Number(r[deductKey])||0;map.set(k,x);}
+  return [...map.values()].map(x=>({...x,"Existencia final":Math.max(0,x["Existencia inicial"]-x["Cantidad a descontar"])}));
+ };
+ const bb=makeRows("bikebeat"),od=makeRows("odkl"),tot=(rows,k)=>rows.reduce((a,r)=>a+Number(r[k]||0),0);
+ const summary=[{"Dato":"Identificador de envío","Valor":amazonFbaMeta.process},{"Dato":"Renglones CSV","Valor":amazonFbaMeta.products},{"Dato":"Unidades CSV","Valor":amazonFbaMeta.units},{"Dato":"Componentes calculados","Valor":plan.length},{"Dato":"Omitidos","Valor":skipped.length},{"Dato":"BIKEBEAT · piezas a descontar","Valor":tot(bb,"Cantidad a descontar")},{"Dato":"BIKEBEAT · existencia final total (SKUs del plan)","Valor":tot(bb,"Existencia final")},{"Dato":"ODKL · piezas a descontar","Valor":tot(od,"Cantidad a descontar")},{"Dato":"ODKL · existencia final total (SKUs del plan)","Valor":tot(od,"Existencia final")}];
+ const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(summary),"Resumen");XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(bb),"BIKEBEAT");XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(od),"ODKL");
+ const safe=String(amazonFbaMeta.process||"envio").replace(/[^a-z0-9_-]+/gi,"_").slice(0,60);XLSX.writeFile(wb,"Plan_PRIME_FBA_"+safe+".xlsx");
+}
+
 async function confirmAmazonFbaInventory(){
  const btn=document.getElementById("amazonFbaConfirmBtn"),status=document.getElementById("amazonFbaInventoryStatus");
  const plan=window.amazonFbaInventoryPlan||[],skipped=window.amazonFbaInventorySkipped||[];
@@ -4567,7 +4581,7 @@ async function confirmAmazonFbaInventory(){
  finally{btn.disabled=false;}
 }
 
-async function previewAmazonFbaInventory(){
+async async function previewAmazonFbaInventory(){
  const status=document.getElementById("amazonFbaInventoryStatus"),out=document.getElementById("amazonFbaInventoryPlan");
  if(!amazonFbaRows.length){status.textContent="Primero carga el CSV.";return;}
  if(!isAdminSession()){status.textContent="Solo un administrador puede consultar el plan.";return;}
@@ -4592,9 +4606,9 @@ async function previewAmazonFbaInventory(){
   }
   window.amazonFbaInventoryPlan=plan;window.amazonFbaInventorySkipped=skipped;
   const bb=plan.reduce((a,r)=>a+r.bikebeatDeduct,0),od=plan.reduce((a,r)=>a+r.odklDeduct,0);
-  const confirmBtn=document.getElementById("amazonFbaConfirmBtn");if(confirmBtn)confirmBtn.disabled=!(plan.length>0&&skipped.length===0&&String(amazonFbaMeta?.process||"").trim());
+  const ready=plan.length>0&&skipped.length===0&&String(amazonFbaMeta?.process||"").trim();const confirmBtn=document.getElementById("amazonFbaConfirmBtn"),exportBtn=document.getElementById("amazonFbaExportPlanBtn");if(confirmBtn)confirmBtn.disabled=!ready;if(exportBtn)exportBtn.disabled=!ready;
   status.textContent="Plan calculado: "+plan.length+" componentes · BIKEBEAT "+bb+" · ODKL "+od+" · omitidos "+skipped.length+". Solo lectura.";
-  out.innerHTML="<table class='full-inbound-table'><thead><tr><th>SKU Amazon</th><th>SKU interno / componente</th><th>Tipo</th><th>Requerido</th><th>Stock BIKEBEAT inicial</th><th>Descontar BIKEBEAT</th><th>Stock ODKL inicial</th><th>Descontar ODKL</th></tr></thead><tbody>"+plan.map(r=>"<tr><td>"+escapeMLHtml(r.amazonSku)+"</td><td>"+escapeMLHtml(r.componentSku)+" · "+escapeMLHtml(r.componentName||"")+"</td><td>"+(r.virtualKit?"Kit virtual":"Individual")+"</td><td>"+r.required+"</td><td>"+r.bikebeatStock+"</td><td>"+r.bikebeatDeduct+"</td><td>"+r.odklStock+"</td><td>"+r.odklDeduct+"</td></tr>").join("")+"</tbody></table>"+(skipped.length?"<h3>Omitidos</h3><ul>"+skipped.map(x=>"<li>"+escapeMLHtml(x.sku)+" · "+escapeMLHtml(x.reason)+"</li>").join("")+"</ul>":"");
+  out.innerHTML="<table class='full-inbound-table'><thead><tr><th>SKU Amazon</th><th>SKU interno / componente</th><th>Tipo</th><th>Requerido</th><th>Stock BIKEBEAT inicial</th><th>Descontar BIKEBEAT</th><th>Stock BIKEBEAT final</th><th>Stock ODKL inicial</th><th>Descontar ODKL</th><th>Stock ODKL final</th></tr></thead><tbody>"+plan.map(r=>"<tr><td>"+escapeMLHtml(r.amazonSku)+"</td><td>"+escapeMLHtml(r.componentSku)+" · "+escapeMLHtml(r.componentName||"")+"</td><td>"+(r.virtualKit?"Kit virtual":"Individual")+"</td><td>"+r.required+"</td><td>"+r.bikebeatStock+"</td><td>"+r.bikebeatDeduct+"</td><td>"+Math.max(0,r.bikebeatStock-r.bikebeatDeduct)+"</td><td>"+r.odklStock+"</td><td>"+r.odklDeduct+"</td><td>"+Math.max(0,r.odklStock-r.odklDeduct)+"</td></tr>").join("")+"</tbody></table>"+(skipped.length?"<h3>Omitidos</h3><ul>"+skipped.map(x=>"<li>"+escapeMLHtml(x.sku)+" · "+escapeMLHtml(x.reason)+"</li>").join("")+"</ul>":"");
  }catch(e){const confirmBtn=document.getElementById("amazonFbaConfirmBtn");if(confirmBtn)confirmBtn.disabled=true;status.textContent="No se pudo calcular: "+(e.message||e);window.amazonFbaInventoryPlan=[];window.amazonFbaInventorySkipped=[];}
 }
 </script>
