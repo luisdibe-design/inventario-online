@@ -184,8 +184,18 @@
 <div class="row" style="align-items:center"><button type="button" id="mlSyncWorkerPreviewBtn" onclick="previewInventorySyncWorker()">Ejecutar simulación controlada</button><button type="button" id="mlSyncWorkerApplyBtn" onclick="applyInventorySyncWorkerSingle()">Procesar prueba real del SKU seleccionado</button><span id="mlSyncWorkerStatus" class="muted" role="status"></span></div>
 <div id="mlSyncWorkerResults" style="margin-top:10px;overflow-x:auto"></div>
 </details>
-<div class="tabs dashboard-tabs"><button data-role-tab="products" onclick="tab('products')">Productos</button><button data-role-tab="move" onclick="tab('move')">Movimientos</button><button data-role-tab="suppliers" onclick="tab('suppliers')">Proveedores/Clientes</button><button data-role-tab="reports" onclick="tab('reports')">Reportes</button><button type="button" data-role-tab="invoicing" onclick="event.preventDefault();event.stopPropagation();forceOpenInvoiceScreen()">Facturación de ventas</button><button data-role-tab="returns" onclick="tab('returns')">Devoluciones</button><button data-role-tab="mlListings" onclick="tab('mlListings')">Publicaciones ML</button><button data-role-tab="cancellations" onclick="tab('cancellations')">Cancelaciones</button><button data-role-tab="kits" onclick="tab('kits')">Kits virtuales</button><button data-role-tab="fullInbound" onclick="tab('fullInbound')">Consulta de envío Full entrante</button><button data-role-tab="amazonMappings" onclick="tab('amazonMappings')">Asociaciones Amazon</button><button data-role-tab="amazonAlerts" onclick="tab('amazonAlerts')">Alertas pedidos Amazon</button></div>
+<div class="tabs dashboard-tabs"><button data-role-tab="products" onclick="tab('products')">Productos</button><button data-role-tab="move" onclick="tab('move')">Movimientos</button><button data-role-tab="suppliers" onclick="tab('suppliers')">Proveedores/Clientes</button><button data-role-tab="reports" onclick="tab('reports')">Reportes</button><button type="button" data-role-tab="invoicing" onclick="event.preventDefault();event.stopPropagation();forceOpenInvoiceScreen()">Facturación de ventas</button><button data-role-tab="returns" onclick="tab('returns')">Devoluciones</button><button data-role-tab="mlListings" onclick="tab('mlListings')">Publicaciones ML</button><button data-role-tab="cancellations" onclick="tab('cancellations')">Cancelaciones</button><button data-role-tab="kits" onclick="tab('kits')">Kits virtuales</button><button data-role-tab="fullInbound" onclick="tab('fullInbound')">Consulta de envío Full entrante</button><button data-role-tab="amazonFbaInbound" onclick="tab('amazonFbaInbound')">Amazon Full · PRIME-FBA</button><button data-role-tab="amazonMappings" onclick="tab('amazonMappings')">Asociaciones Amazon</button><button data-role-tab="amazonAlerts" onclick="tab('amazonAlerts')">Alertas pedidos Amazon</button></div>
 </div></section>
+<section id="amazonFbaInbound" class="card hidden app-screen admin-only-section">
+<div class="screen-nav"><button type="button" class="ghost" onclick="tab('dashboard')">← Dashboard</button></div>
+<h2>Amazon Full · PRIME-FBA</h2>
+<p class="muted">Carga el CSV de preparación de Amazon. La lectura no modifica inventario ni crea movimientos.</p>
+<div class="row" style="align-items:end"><label style="flex:1">Archivo CSV<input id="amazonFbaCsv" type="file" accept=".csv,text/csv"></label><button type="button" onclick="parseAmazonFbaCsv()">Leer archivo</button></div>
+<div id="amazonFbaStatus" class="status">Selecciona el CSV de Amazon Full.</div><div id="amazonFbaSummary" class="full-inbound-summary"></div>
+<div class="row" style="margin-top:12px;align-items:end"><label style="flex:1">Buscar<input id="amazonFbaSearch" type="search" oninput="renderAmazonFbaRows()" placeholder="SKU, título o ASIN"></label><button class="ghost" type="button" onclick="exportAmazonFbaCsv()">Exportar revisión</button></div>
+<div id="amazonFbaRows" class="full-inbound-table-wrap"></div>
+<div class="status" style="margin-top:10px">Esta primera etapa es de lectura y validación. Las asociaciones FBA y descuentos se habilitarán después de probar la lógica de inventario BIKEBEAT → ODKL y kits virtuales.</div>
+</section>
 <section id="amazonMappings" class="card hidden app-screen">
 <div class="screen-nav"><button type="button" class="ghost" onclick="tab('dashboard')">← Dashboard</button></div>
 <h2>Asociaciones de SKU Amazon</h2>
@@ -4481,5 +4491,52 @@ async function loadInvoiceBatchHistory(){
 }
 document.addEventListener('DOMContentLoaded',()=>{const f=document.getElementById('invoiceFrom'),t=document.getElementById('invoiceTo');if(f&&!f.value)f.value=invoiceLocalDate();if(t&&!t.value)t.value=invoiceLocalDate();});
 
+
+/* Amazon Full PRIME-FBA: lector CSV de solo lectura. */
+let amazonFbaRows=[];
+let amazonFbaMeta={process:"",units:0,products:0};
+function parseAmazonFbaCsv(){
+ const file=document.getElementById("amazonFbaCsv")?.files?.[0],status=document.getElementById("amazonFbaStatus");
+ if(!file){status.textContent="Selecciona el CSV de Amazon.";return;}
+ const reader=new FileReader();
+ reader.onload=()=>{
+  try{
+   const wb=XLSX.read(reader.result,{type:"array",raw:false}),ws=wb.Sheets[wb.SheetNames[0]];
+   const grid=XLSX.utils.sheet_to_json(ws,{header:1,defval:"",raw:false});
+   const norm=v=>String(v??"").replace(/^\\uFEFF/,"").trim().toLocaleLowerCase("es-MX");
+   const hi=grid.findIndex(row=>row.some(v=>norm(v)==="sku")&&row.some(v=>norm(v)==="título")&&row.some(v=>norm(v)==="cantidad"));
+   if(hi<0)throw new Error("No se encontraron los encabezados SKU, Título y Cantidad.");
+   const headers=grid[hi].map(norm),ix=k=>headers.indexOf(norm(k));
+   const get=(row,k)=>{const i=ix(k);return i<0?"":String(row[i]??"").trim();};
+   amazonFbaRows=grid.slice(hi+1).filter(r=>r.some(v=>String(v??"").trim())).map((r,i)=>({
+    row_number:hi+i+2,amazon_sku:get(r,"SKU"),title:get(r,"Título"),asin:get(r,"ASIN"),fnsku:get(r,"FNSKU"),
+    barcode:get(r,"UPC/EAN/ISBN/JAN/CODABAR"),status:get(r,"Estado"),prep_by:get(r,"¿Quién prepara las unidades?"),
+    label_by:get(r,"¿Quién etiqueta las unidades?"),prep_type:get(r,"Tipo de preparación"),
+    quantity:Number(String(get(r,"Cantidad")).replace(/,/g,""))||0,
+    box1:Number(String(get(r,"Unidades de la caja 1")).replace(/,/g,""))||0,
+    box2:Number(String(get(r,"Unidades de la caja 2")).replace(/,/g,""))||0
+   })).filter(r=>r.amazon_sku||r.title||r.asin);
+   if(!amazonFbaRows.length)throw new Error("El CSV no contiene productos.");
+   const p=grid.slice(0,hi).find(r=>norm(r[0]).includes("nombre del proceso"));
+   amazonFbaMeta={process:p?String(p[1]||"").trim():"",units:amazonFbaRows.reduce((a,r)=>a+r.quantity,0),products:amazonFbaRows.length};
+   document.getElementById("amazonFbaSummary").innerHTML="<div class='status'><b>Renglones</b><br>"+amazonFbaMeta.products+"</div><div class='status'><b>Unidades</b><br>"+amazonFbaMeta.units+"</div><div class='status'><b>Proceso</b><br>"+escapeMLHtml(amazonFbaMeta.process||"No indicado")+"</div>";
+   status.textContent="CSV leído: "+amazonFbaMeta.products+" renglones y "+amazonFbaMeta.units+" unidades. No se modificó inventario.";
+   renderAmazonFbaRows();
+  }catch(e){status.textContent="No se pudo interpretar el CSV: "+(e.message||e);}
+ };
+ reader.onerror=()=>status.textContent="No se pudo leer el archivo.";
+ reader.readAsArrayBuffer(file);
+}
+function renderAmazonFbaRows(){
+ const out=document.getElementById("amazonFbaRows");if(!out)return;
+ const q=(document.getElementById("amazonFbaSearch")?.value||"").trim().toLocaleLowerCase("es-MX");
+ const rows=amazonFbaRows.filter(r=>[r.amazon_sku,r.title,r.asin,r.fnsku,r.barcode].join(" ").toLocaleLowerCase("es-MX").includes(q));
+ out.innerHTML=rows.length?"<table class='full-inbound-table'><thead><tr><th>SKU Amazon</th><th>Título</th><th>ASIN</th><th>FNSKU</th><th>Cantidad</th><th>Caja 1</th><th>Caja 2</th></tr></thead><tbody>"+rows.map(r=>"<tr><td>"+escapeMLHtml(r.amazon_sku||"—")+"</td><td>"+escapeMLHtml(r.title||"—")+"</td><td>"+escapeMLHtml(r.asin||"—")+"</td><td>"+escapeMLHtml(r.fnsku||"—")+"</td><td><b>"+r.quantity+"</b></td><td>"+r.box1+"</td><td>"+r.box2+"</td></tr>").join("")+"</tbody></table>":"<div class='status'>No hay resultados.</div>";
+}
+function exportAmazonFbaCsv(){
+ if(!amazonFbaRows.length){alert("Primero lee un CSV.");return;}
+ const ws=XLSX.utils.json_to_sheet(amazonFbaRows),wb=XLSX.utils.book_new();
+ XLSX.utils.book_append_sheet(wb,ws,"Amazon FBA");XLSX.writeFile(wb,"revision_amazon_fba.csv",{bookType:"csv"});
+}
 </script>
 </body></html>
