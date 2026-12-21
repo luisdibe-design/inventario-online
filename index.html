@@ -4567,7 +4567,7 @@ async function confirmAmazonFbaInventory(){
  finally{btn.disabled=false;}
 }
 
-function previewAmazonFbaInventory(){
+async function previewAmazonFbaInventory(){
  const status=document.getElementById("amazonFbaInventoryStatus"),out=document.getElementById("amazonFbaInventoryPlan");
  if(!amazonFbaRows.length){status.textContent="Primero carga el CSV.";return;}
  if(!isAdminSession()){status.textContent="Solo un administrador puede consultar el plan.";return;}
@@ -4592,9 +4592,10 @@ function previewAmazonFbaInventory(){
   }
   window.amazonFbaInventoryPlan=plan;window.amazonFbaInventorySkipped=skipped;
   const bb=plan.reduce((a,r)=>a+r.bikebeatDeduct,0),od=plan.reduce((a,r)=>a+r.odklDeduct,0);
+  const confirmBtn=document.getElementById("amazonFbaConfirmBtn");if(confirmBtn)confirmBtn.disabled=!(plan.length>0&&skipped.length===0&&String(amazonFbaMeta?.process||"").trim());
   status.textContent="Plan calculado: "+plan.length+" componentes · BIKEBEAT "+bb+" · ODKL "+od+" · omitidos "+skipped.length+". Solo lectura.";
   out.innerHTML="<table class='full-inbound-table'><thead><tr><th>SKU Amazon</th><th>SKU interno / componente</th><th>Tipo</th><th>Requerido</th><th>Stock BIKEBEAT inicial</th><th>Descontar BIKEBEAT</th><th>Stock ODKL inicial</th><th>Descontar ODKL</th></tr></thead><tbody>"+plan.map(r=>"<tr><td>"+escapeMLHtml(r.amazonSku)+"</td><td>"+escapeMLHtml(r.componentSku)+" · "+escapeMLHtml(r.componentName||"")+"</td><td>"+(r.virtualKit?"Kit virtual":"Individual")+"</td><td>"+r.required+"</td><td>"+r.bikebeatStock+"</td><td>"+r.bikebeatDeduct+"</td><td>"+r.odklStock+"</td><td>"+r.odklDeduct+"</td></tr>").join("")+"</tbody></table>"+(skipped.length?"<h3>Omitidos</h3><ul>"+skipped.map(x=>"<li>"+escapeMLHtml(x.sku)+" · "+escapeMLHtml(x.reason)+"</li>").join("")+"</ul>":"");
- }catch(e){status.textContent="No se pudo calcular: "+(e.message||e);window.amazonFbaInventoryPlan=[];}
+ }catch(e){const confirmBtn=document.getElementById("amazonFbaConfirmBtn");if(confirmBtn)confirmBtn.disabled=true;status.textContent="No se pudo calcular: "+(e.message||e);window.amazonFbaInventoryPlan=[];window.amazonFbaInventorySkipped=[];}
 }
 </script>
 </body></html>
