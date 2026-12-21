@@ -194,7 +194,8 @@
 <div id="amazonFbaStatus" class="status">Selecciona el CSV de Amazon Full.</div><div id="amazonFbaSummary" class="full-inbound-summary"></div>
 <div class="row" style="margin-top:12px;align-items:end"><label style="flex:1">Buscar<input id="amazonFbaSearch" type="search" oninput="renderAmazonFbaRows()" placeholder="SKU, título o ASIN"></label><button class="ghost" type="button" onclick="exportAmazonFbaCsv()">Exportar revisión</button></div>
 <div id="amazonFbaRows" class="full-inbound-table-wrap"></div>
-<div class="status" style="margin-top:10px">Las asociaciones FBA se guardan por separado y no alteran las relaciones Easy Ship, Flex ni el inventario.</div>
+<div class="row" style="margin-top:12px"><button type="button" onclick="previewAmazonFbaInventory()">Calcular inventario BIKEBEAT → ODKL</button></div><div id="amazonFbaInventoryStatus" class="status"></div><div id="amazonFbaInventoryPlan" class="full-inbound-table-wrap"></div>
+<div class="status" style="margin-top:10px">El cálculo es de solo lectura. Todavía no ejecuta descuentos.</div>
 </section>
 <section id="amazonMappings" class="card hidden app-screen">
 <div class="screen-nav"><button type="button" class="ghost" onclick="tab('dashboard')">← Dashboard</button></div>
@@ -4541,5 +4542,32 @@ async function saveAmazonFbaMapping(i){
  try{const session=(await dbClients.bikebeat.auth.getSession()).data?.session;if(!session?.user)throw new Error("No hay sesión de Bikebeat.");const payload={marketplace_id:"A1AM78C64UM0Y8",seller_sku:row.amazon_sku,asin:row.asin||null,fnsku:row.fnsku||null,product_base_key:base,product_sku:p.sku,source_title:row.title||null,updated_at:new Date().toISOString()};const {error}=await dbClients.bikebeat.from("amazon_fba_inbound_sku_mappings").upsert(payload,{onConflict:"marketplace_id,seller_sku"});if(error)throw error;amazonFbaMappings[row.amazon_sku]=payload;msg.textContent="Relación FBA guardada.";renderAmazonFbaRows();}catch(e){msg.textContent="No se pudo guardar: "+e.message;}
 }
 function exportAmazonFbaCsv(){if(!amazonFbaRows.length){alert("Primero lee un CSV.");return;}const ws=XLSX.utils.json_to_sheet(amazonFbaRows),wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,"Amazon FBA");XLSX.writeFile(wb,"revision_amazon_fba.csv",{bookType:"csv"});}
+
+async function previewAmazonFbaInventory(){
+ const status=document.getElementById("amazonFbaInventoryStatus"),out=document.getElementById("amazonFbaInventoryPlan");
+ if(!amazonFbaRows.length){status.textContent="Primero carga el CSV.";return;}
+ if(!isAdminSession()){status.textContent="Solo un administrador puede consultar el plan de reposición.";return;}
+ status.textContent="Consultando recetas y existencias de BIKEBEAT y ODKL…";out.innerHTML="";
+ try{
+  for(const key of ["bikebeat","odkl"]){const c=dbClients[key];let session=(await c.auth.getSession()).data?.session;if(!session?.user){if(!user?.email||!loginPassword)throw new Error("Inicia sesión nuevamente para habilitar ambas bases.");const auth=await c.auth.signInWithPassword({email:user.email,password:loginPassword});if(auth.error)throw new Error("No se pudo autenticar en "+key+": "+auth.error.message);}}
+  const grouped=new Map();
+  for(const row of amazonFbaRows){const mapping=amazonFbaMappings[row.amazon_sku];const key=row.amazon_sku;if(!grouped.has(key))grouped.set(key,{row,quantity:0,mapping});grouped.get(key).quantity+=row.quantity;}
+  const stockCache={bikebeat:new Map(),odkl:new Map()},recipeCache=new Map(),plan=[],skipped=[];
+  async function product(base,sku){const k=sku.toUpperCase();if(!stockCache[base].has(k)){const {data,error}=await dbClients[base].from("products").select("id,sku,name,stock,active").ilike("sku",sku).eq("active",true).limit(2);if(error)throw error;if((data||[]).length>1)throw new Error("SKU duplicado "+sku+" en "+base);stockCache[base].set(k,data?.[0]||null);}return stockCache[base].get(k);}
+  async function recipe(base,sku){const k=base+":"+sku.toUpperCase();if(recipeCache.has(k))return recipeCache.get(k);const p=await product(base,sku);if(!p){recipeCache.set(k,null);return null;}const {data:rr,error:re}=await dbClients[base].from("kit_recipes").select("id").eq("base_key",base).eq("kit_product_id",p.id).eq("active",true).limit(1);if(re)throw re;if(!rr?.length){recipeCache.set(k,null);return null;}const {data:cc,error:ce}=await dbClients[base].from("kit_recipe_components").select("component_product_id,quantity").eq("recipe_id",rr[0].id);if(ce)throw ce;if(!cc?.length)throw new Error("Receta activa sin componentes: "+sku);const comps=[];for(const c of cc){const {data:cp,error:cpe}=await dbClients[base].from("products").select("sku,name").eq("id",c.component_product_id).limit(1);if(cpe)throw cpe;if(!cp?.[0]?.sku)throw new Error("Componente sin SKU en receta "+sku);comps.push({sku:cp[0].sku,name:cp[0].name,per:Number(c.quantity)});}recipeCache.set(k,comps);return comps;}
+  for(const g of grouped.values()){
+   if(!g.mapping){skipped.push({sku:g.row.amazon_sku,qty:g.quantity,reason:"Sin asociación FBA guardada."});continue;}
+   const kit=await recipe(g.mapping.product_base_key,g.mapping.product_sku);
+   const needs=kit?kit.map(c=>({...c,required:c.per*g.quantity})): [{sku:g.mapping.product_sku,name:"",per:1,required:g.quantity}];
+   const alloc=[];
+   for(const n of needs){const bb=await product("bikebeat",n.sku),od=await product("odkl",n.sku),bAvail=Math.max(0,Number(bb?.stock)||0),oAvail=Math.max(0,Number(od?.stock)||0);if(bAvail+oAvail<n.required){skipped.push({sku:g.row.amazon_sku,qty:g.quantity,reason:"Componente "+n.sku+": requiere "+n.required+", disponible "+(bAvail+oAvail)+"."});alloc.length=0;break;}const fromBB=Math.min(n.required,bAvail),fromOD=n.required-fromBB;alloc.push({amazonSku:g.row.amazon_sku,amazonTitle:g.row.title,quantity:g.quantity,virtualKit:!!kit,componentSku:n.sku,componentName:n.name,required:n.required,bikebeatStock:bAvail,odklStock:oAvail,bikebeatDeduct:fromBB,odklDeduct:fromOD});}
+   if(alloc.length)plan.push(...alloc);
+  }
+  window.amazonFbaInventoryPlan=plan;window.amazonFbaInventorySkipped=skipped;
+  const bb=plan.reduce((a,r)=>a+r.bikebeatDeduct,0),od=plan.reduce((a,r)=>a+r.odklDeduct,0);
+  status.textContent="Plan calculado: "+plan.length+" componentes · descuento BIKEBEAT "+bb+" · ODKL "+od+" · omitidos "+skipped.length+". No se modificó inventario.";
+  out.innerHTML="<table class='full-inbound-table'><thead><tr><th>SKU Amazon</th><th>SKU interno / componente</th><th>Tipo</th><th>Requerido</th><th>Stock BIKEBEAT</th><th>Descontar BIKEBEAT</th><th>Stock ODKL</th><th>Descontar ODKL</th></tr></thead><tbody>"+plan.map(r=>"<tr><td>"+escapeMLHtml(r.amazonSku)+"</td><td>"+escapeMLHtml(r.componentSku)+" · "+escapeMLHtml(r.componentName||"")+"</td><td>"+(r.virtualKit?"Kit virtual":"Individual")+"</td><td>"+r.required+"</td><td>"+r.bikebeatStock+"</td><td>"+r.bikebeatDeduct+"</td><td>"+r.odklStock+"</td><td>"+r.odklDeduct+"</td></tr>").join("")+"</tbody></table>"+(skipped.length?"<h3>Omitidos</h3><ul>"+skipped.map(x=>"<li>"+escapeMLHtml(x.sku)+" · "+escapeMLHtml(x.reason)+"</li>").join("")+"</ul>":"");
+ }catch(e){status.textContent="No se pudo calcular: "+(e.message||e);window.amazonFbaInventoryPlan=[];}
+}
 </script>
 </body></html>
