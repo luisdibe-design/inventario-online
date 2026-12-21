@@ -4581,7 +4581,7 @@ async function confirmAmazonFbaInventory(){
  finally{btn.disabled=false;}
 }
 
-async async function previewAmazonFbaInventory(){
+async function previewAmazonFbaInventory(){
  const status=document.getElementById("amazonFbaInventoryStatus"),out=document.getElementById("amazonFbaInventoryPlan");
  if(!amazonFbaRows.length){status.textContent="Primero carga el CSV.";return;}
  if(!isAdminSession()){status.textContent="Solo un administrador puede consultar el plan.";return;}
