@@ -194,7 +194,7 @@
 <div id="amazonFbaStatus" class="status">Selecciona el CSV de Amazon Full.</div><div id="amazonFbaSummary" class="full-inbound-summary"></div>
 <div class="row" style="margin-top:12px;align-items:end"><label style="flex:1">Buscar<input id="amazonFbaSearch" type="search" oninput="renderAmazonFbaRows()" placeholder="SKU, título o ASIN"></label><button class="ghost" type="button" onclick="exportAmazonFbaCsv()">Exportar revisión</button></div>
 <div id="amazonFbaRows" class="full-inbound-table-wrap"></div>
-<div class="row" style="margin-top:12px"><button type="button" onclick="previewAmazonFbaInventory()">Calcular inventario BIKEBEAT → ODKL</button></div><div id="amazonFbaInventoryStatus" class="status"></div><div id="amazonFbaInventoryPlan" class="full-inbound-table-wrap"></div>
+<div class="row" style="margin-top:12px"><button type="button" onclick="previewAmazonFbaInventory()">Calcular inventario BIKEBEAT → ODKL</button><button type="button" id="amazonFbaConfirmBtn" disabled onclick="confirmAmazonFbaInventory()">Confirmar descuento y registrar movimientos</button></div><div id="amazonFbaInventoryStatus" class="status"></div><div id="amazonFbaInventoryPlan" class="full-inbound-table-wrap"></div>
 <div class="status" style="margin-top:10px">El cálculo es de solo lectura. Todavía no ejecuta descuentos.</div>
 </section>
 <section id="amazonMappings" class="card hidden app-screen">
@@ -4543,7 +4543,31 @@ async function saveAmazonFbaMapping(i){
 }
 function exportAmazonFbaCsv(){if(!amazonFbaRows.length){alert("Primero lee un CSV.");return;}const ws=XLSX.utils.json_to_sheet(amazonFbaRows),wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,"Amazon FBA");XLSX.writeFile(wb,"revision_amazon_fba.csv",{bookType:"csv"});}
 
-async function previewAmazonFbaInventory(){
+async 
+async function confirmAmazonFbaInventory(){
+ const btn=document.getElementById("amazonFbaConfirmBtn"),status=document.getElementById("amazonFbaInventoryStatus");
+ const plan=window.amazonFbaInventoryPlan||[],skipped=window.amazonFbaInventorySkipped||[];
+ if(!isAdminSession()){status.textContent="Solo un administrador puede confirmar.";return;}
+ if(!plan.length||skipped.length){status.textContent="No se puede confirmar: el plan debe tener componentes y cero omitidos.";return;}
+ const shipmentId=String(amazonFbaMeta?.process||"").trim();
+ if(!shipmentId){status.textContent="El CSV no contiene identificador de proceso/envío. No se descontó nada.";return;}
+ if(!confirm("CONFIRMAR DESCUENTO REAL\n\nEnvío/proceso: "+shipmentId+"\nComponentes: "+plan.length+"\nBIKEBEAT: "+plan.reduce((a,x)=>a+x.bikebeatDeduct,0)+" piezas\nODKL: "+plan.reduce((a,x)=>a+x.odklDeduct,0)+" piezas\n\nSe crearán movimientos de salida y la documentación de transferencia ODKL. Esta acción no se puede deshacer automáticamente. ¿Continuar?"))return;
+ btn.disabled=true;status.textContent="Registrando descuentos y movimientos. No cierres esta pantalla…";
+ try{
+  const aggregate=(rows,idField)=>{const m=new Map();for(const x of rows){const id=x[idField];if(!id)continue;const k=String(id),v=m.get(k)||{product_id:id,sku:x.componentSku,quantity:0};v.quantity+=Number(x[idField==="bikebeatProductId"?"bikebeatDeduct":"odklDeduct"])||0;m.set(k,v);}return [...m.values()].filter(x=>x.quantity>0);};
+  const bb=aggregate(plan,"bikebeatProductId"),od=aggregate(plan,"odklProductId");
+  const call=async(base,items)=>{if(!items.length)return null;const {data,error}=await dbClients[base].rpc("apply_amazon_fba_inbound_deduction_batch",{p_shipment_id:shipmentId,p_items:items});if(error)throw new Error(base+": "+error.message);return data;};
+  const results=[];
+  if(bb.length)results.push(await call("bikebeat",bb));
+  if(od.length)results.push(await call("odkl",od));
+  const transfers=plan.filter(x=>x.odklDeduct>0).map(x=>({sku:x.componentSku,quantity:x.odklDeduct}));
+  if(transfers.length){const {data,error}=await dbClients.bikebeat.rpc("record_amazon_fba_odkl_transfer",{p_shipment_id:shipmentId,p_items:transfers});if(error)throw new Error("Transferencia ODKL: "+error.message);results.push(data);}
+  status.textContent="Proceso registrado. "+results.map(x=>x?.status||"ok").join(" · ")+". Descuentos y movimientos confirmados para "+shipmentId+".";
+ }catch(e){status.textContent="Resultado parcial o error: "+(e.message||e)+". No repitas con otro identificador; revisaremos los lotes idempotentes antes de reintentar.";}
+ finally{btn.disabled=false;}
+}
+
+function previewAmazonFbaInventory(){
  const status=document.getElementById("amazonFbaInventoryStatus"),out=document.getElementById("amazonFbaInventoryPlan");
  if(!amazonFbaRows.length){status.textContent="Primero carga el CSV.";return;}
  if(!isAdminSession()){status.textContent="Solo un administrador puede consultar el plan.";return;}
@@ -4562,7 +4586,7 @@ async function previewAmazonFbaInventory(){
    for(const n of needs){const bb=await product("bikebeat",n.sku),od=await product("odkl",n.sku),bAvail=bb?(remaining.bikebeat.get(String(bb.id))||0):0,oAvail=od?(remaining.odkl.get(String(od.id))||0):0;
     if(bAvail+oAvail<n.required){skipped.push({sku:g.row.amazon_sku,qty:g.quantity,reason:"Componente "+n.sku+": requiere "+n.required+", disponible "+(bAvail+oAvail)+"."});alloc.length=0;break;}
     const fromBB=Math.min(n.required,bAvail),fromOD=n.required-fromBB;
-    alloc.push({amazonSku:g.row.amazon_sku,amazonTitle:g.row.title,quantity:g.quantity,virtualKit:!!kit,componentSku:n.sku,componentName:n.name,required:n.required,bikebeatStock:bAvail,odklStock:oAvail,bikebeatDeduct:fromBB,odklDeduct:fromOD});
+    alloc.push({amazonSku:g.row.amazon_sku,amazonTitle:g.row.title,quantity:g.quantity,virtualKit:!!kit,componentSku:n.sku,componentName:n.name,required:n.required,bikebeatStock:bAvail,odklStock:oAvail,bikebeatProductId:bb?.id||null,odklProductId:od?.id||null,bikebeatDeduct:fromBB,odklDeduct:fromOD});
    }
    if(alloc.length){for(const a of alloc){const bb=await product("bikebeat",a.componentSku),od=await product("odkl",a.componentSku);if(bb)remaining.bikebeat.set(String(bb.id),(remaining.bikebeat.get(String(bb.id))||0)-a.bikebeatDeduct);if(od)remaining.odkl.set(String(od.id),(remaining.odkl.get(String(od.id))||0)-a.odklDeduct);}plan.push(...alloc);}
   }
