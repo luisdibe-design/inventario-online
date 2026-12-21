@@ -4550,6 +4550,8 @@ async function previewAmazonFbaInventory(){
  status.textContent="Consultando recetas y existencias BIKEBEAT / ODKL…";out.innerHTML="";
  try{
   for(const key of ["bikebeat","odkl"]){const c=dbClients[key];let session=(await c.auth.getSession()).data?.session;if(!session?.user){if(!user?.email||!loginPassword)throw new Error("Inicia sesión nuevamente para habilitar ambas bases.");const auth=await c.auth.signInWithPassword({email:user.email,password:loginPassword});if(auth.error)throw new Error("No se pudo autenticar en "+key+": "+auth.error.message);}}
+  // Refrescar asociaciones desde Supabase justo antes de calcular; evita usar un mapa en memoria desactualizado.
+  await loadAmazonFbaMappings();
   const grouped=new Map();for(const row of amazonFbaRows){const mapping=amazonFbaMappings[row.amazon_sku];if(!grouped.has(row.amazon_sku))grouped.set(row.amazon_sku,{row,quantity:0,mapping});grouped.get(row.amazon_sku).quantity+=row.quantity;}
   const stockCache={bikebeat:new Map(),odkl:new Map()},remaining={bikebeat:new Map(),odkl:new Map()},recipeCache=new Map(),plan=[],skipped=[];
   async function product(base,sku){const k=sku.toUpperCase();if(!stockCache[base].has(k)){const {data,error}=await dbClients[base].from("products").select("id,sku,name,stock,active").ilike("sku",sku).eq("active",true).limit(2);if(error)throw error;if((data||[]).length>1)throw new Error("SKU duplicado "+sku+" en "+base);const p=data?.[0]||null;stockCache[base].set(k,p);if(p)remaining[base].set(String(p.id),Math.max(0,Number(p.stock)||0));}return stockCache[base].get(k);}
