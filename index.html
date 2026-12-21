@@ -194,7 +194,7 @@
 <div id="amazonFbaStatus" class="status">Selecciona el CSV de Amazon Full.</div><div id="amazonFbaSummary" class="full-inbound-summary"></div>
 <div class="row" style="margin-top:12px;align-items:end"><label style="flex:1">Buscar<input id="amazonFbaSearch" type="search" oninput="renderAmazonFbaRows()" placeholder="SKU, título o ASIN"></label><button class="ghost" type="button" onclick="exportAmazonFbaCsv()">Exportar revisión</button></div>
 <div id="amazonFbaRows" class="full-inbound-table-wrap"></div>
-<div class="status" style="margin-top:10px">Esta primera etapa es de lectura y validación. Las asociaciones FBA y descuentos se habilitarán después de probar la lógica de inventario BIKEBEAT → ODKL y kits virtuales.</div>
+<div class="status" style="margin-top:10px">Las asociaciones FBA se guardan por separado y no alteran las relaciones Easy Ship, Flex ni el inventario.</div>
 </section>
 <section id="amazonMappings" class="card hidden app-screen">
 <div class="screen-nav"><button type="button" class="ghost" onclick="tab('dashboard')">← Dashboard</button></div>
@@ -4492,51 +4492,54 @@ async function loadInvoiceBatchHistory(){
 document.addEventListener('DOMContentLoaded',()=>{const f=document.getElementById('invoiceFrom'),t=document.getElementById('invoiceTo');if(f&&!f.value)f.value=invoiceLocalDate();if(t&&!t.value)t.value=invoiceLocalDate();});
 
 
-/* Amazon Full PRIME-FBA: lector CSV de solo lectura. */
+
+/* Amazon Full PRIME-FBA: asociaciones persistentes, independientes de Easy Ship. */
 let amazonFbaRows=[];
 let amazonFbaMeta={process:"",units:0,products:0};
+let amazonFbaProductResults={};
+let amazonFbaMappings={};
+async function loadAmazonFbaMappings(){
+ const codes=[...new Set(amazonFbaRows.map(r=>r.amazon_sku).filter(Boolean))];amazonFbaMappings={};if(!codes.length)return;
+ const client=dbClients.bikebeat,session=(await client.auth.getSession()).data?.session;
+ if(!session?.user)throw new Error("Se requiere sesión de Bikebeat para consultar asociaciones FBA.");
+ const {data,error}=await client.from("amazon_fba_inbound_sku_mappings").select("seller_sku,product_base_key,product_sku,asin,fnsku").eq("marketplace_id","A1AM78C64UM0Y8").in("seller_sku",codes);
+ if(error)throw error;(data||[]).forEach(x=>amazonFbaMappings[x.seller_sku]=x);
+}
 function parseAmazonFbaCsv(){
- const file=document.getElementById("amazonFbaCsv")?.files?.[0],status=document.getElementById("amazonFbaStatus");
- if(!file){status.textContent="Selecciona el CSV de Amazon.";return;}
- const reader=new FileReader();
- reader.onload=()=>{
-  try{
-   const wb=XLSX.read(reader.result,{type:"array",raw:false}),ws=wb.Sheets[wb.SheetNames[0]];
-   const grid=XLSX.utils.sheet_to_json(ws,{header:1,defval:"",raw:false});
-   const norm=v=>String(v??"").replace(/^\\uFEFF/,"").trim().toLocaleLowerCase("es-MX");
-   const hi=grid.findIndex(row=>row.some(v=>norm(v)==="sku")&&row.some(v=>norm(v)==="título")&&row.some(v=>norm(v)==="cantidad"));
-   if(hi<0)throw new Error("No se encontraron los encabezados SKU, Título y Cantidad.");
-   const headers=grid[hi].map(norm),ix=k=>headers.indexOf(norm(k));
-   const get=(row,k)=>{const i=ix(k);return i<0?"":String(row[i]??"").trim();};
-   amazonFbaRows=grid.slice(hi+1).filter(r=>r.some(v=>String(v??"").trim())).map((r,i)=>({
-    row_number:hi+i+2,amazon_sku:get(r,"SKU"),title:get(r,"Título"),asin:get(r,"ASIN"),fnsku:get(r,"FNSKU"),
-    barcode:get(r,"UPC/EAN/ISBN/JAN/CODABAR"),status:get(r,"Estado"),prep_by:get(r,"¿Quién prepara las unidades?"),
-    label_by:get(r,"¿Quién etiqueta las unidades?"),prep_type:get(r,"Tipo de preparación"),
-    quantity:Number(String(get(r,"Cantidad")).replace(/,/g,""))||0,
-    box1:Number(String(get(r,"Unidades de la caja 1")).replace(/,/g,""))||0,
-    box2:Number(String(get(r,"Unidades de la caja 2")).replace(/,/g,""))||0
-   })).filter(r=>r.amazon_sku||r.title||r.asin);
-   if(!amazonFbaRows.length)throw new Error("El CSV no contiene productos.");
-   const p=grid.slice(0,hi).find(r=>norm(r[0]).includes("nombre del proceso"));
-   amazonFbaMeta={process:p?String(p[1]||"").trim():"",units:amazonFbaRows.reduce((a,r)=>a+r.quantity,0),products:amazonFbaRows.length};
-   document.getElementById("amazonFbaSummary").innerHTML="<div class='status'><b>Renglones</b><br>"+amazonFbaMeta.products+"</div><div class='status'><b>Unidades</b><br>"+amazonFbaMeta.units+"</div><div class='status'><b>Proceso</b><br>"+escapeMLHtml(amazonFbaMeta.process||"No indicado")+"</div>";
-   status.textContent="CSV leído: "+amazonFbaMeta.products+" renglones y "+amazonFbaMeta.units+" unidades. No se modificó inventario.";
-   renderAmazonFbaRows();
-  }catch(e){status.textContent="No se pudo interpretar el CSV: "+(e.message||e);}
- };
- reader.onerror=()=>status.textContent="No se pudo leer el archivo.";
- reader.readAsArrayBuffer(file);
+ const file=document.getElementById("amazonFbaCsv")?.files?.[0],status=document.getElementById("amazonFbaStatus");if(!file){status.textContent="Selecciona el CSV de Amazon.";return;}
+ const reader=new FileReader();reader.onload=async()=>{try{
+  const wb=XLSX.read(reader.result,{type:"array",raw:false}),grid=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,defval:"",raw:false});
+  const norm=v=>String(v??"").replace(/^\\uFEFF/,"").trim().toLocaleLowerCase("es-MX");
+  const hi=grid.findIndex(row=>row.some(v=>norm(v)==="sku")&&row.some(v=>norm(v)==="título")&&row.some(v=>norm(v)==="cantidad"));
+  if(hi<0)throw new Error("No se encontraron los encabezados SKU, Título y Cantidad.");
+  const headers=grid[hi].map(norm),ix=k=>headers.indexOf(norm(k)),get=(row,k)=>{const i=ix(k);return i<0?"":String(row[i]??"").trim();};
+  amazonFbaRows=grid.slice(hi+1).filter(r=>r.some(v=>String(v??"").trim())).map((r,i)=>({row_number:hi+i+2,amazon_sku:get(r,"SKU"),title:get(r,"Título"),asin:get(r,"ASIN"),fnsku:get(r,"FNSKU"),barcode:get(r,"UPC/EAN/ISBN/JAN/CODABAR"),status:get(r,"Estado"),prep_by:get(r,"¿Quién prepara las unidades?"),label_by:get(r,"¿Quién etiqueta las unidades?"),prep_type:get(r,"Tipo de preparación"),quantity:Number(String(get(r,"Cantidad")).replace(/,/g,""))||0,box1:Number(String(get(r,"Unidades de la caja 1")).replace(/,/g,""))||0,box2:Number(String(get(r,"Unidades de la caja 2")).replace(/,/g,""))||0})).filter(r=>r.amazon_sku||r.title||r.asin);
+  if(!amazonFbaRows.length||amazonFbaRows.some(r=>r.quantity<=0))throw new Error("El CSV no contiene productos o tiene cantidades inválidas.");
+  const p=grid.slice(0,hi).find(r=>norm(r[0]).includes("nombre del proceso"));
+  amazonFbaMeta={process:p?String(p[1]||"").trim():"",units:amazonFbaRows.reduce((a,r)=>a+r.quantity,0),products:amazonFbaRows.length};
+  await loadAmazonFbaMappings();
+  document.getElementById("amazonFbaSummary").innerHTML="<div class='status'><b>Renglones</b><br>"+amazonFbaMeta.products+"</div><div class='status'><b>Unidades</b><br>"+amazonFbaMeta.units+"</div><div class='status'><b>Proceso</b><br>"+escapeMLHtml(amazonFbaMeta.process||"No indicado")+"</div>";
+  status.textContent="CSV leído: "+amazonFbaMeta.products+" renglones y "+amazonFbaMeta.units+" unidades. Revisa las asociaciones.";
+  renderAmazonFbaRows();
+ }catch(e){status.textContent="No se pudo interpretar: "+(e.message||e);}};reader.onerror=()=>status.textContent="No se pudo leer el archivo.";reader.readAsArrayBuffer(file);
 }
 function renderAmazonFbaRows(){
- const out=document.getElementById("amazonFbaRows");if(!out)return;
- const q=(document.getElementById("amazonFbaSearch")?.value||"").trim().toLocaleLowerCase("es-MX");
- const rows=amazonFbaRows.filter(r=>[r.amazon_sku,r.title,r.asin,r.fnsku,r.barcode].join(" ").toLocaleLowerCase("es-MX").includes(q));
- out.innerHTML=rows.length?"<table class='full-inbound-table'><thead><tr><th>SKU Amazon</th><th>Título</th><th>ASIN</th><th>FNSKU</th><th>Cantidad</th><th>Caja 1</th><th>Caja 2</th></tr></thead><tbody>"+rows.map(r=>"<tr><td>"+escapeMLHtml(r.amazon_sku||"—")+"</td><td>"+escapeMLHtml(r.title||"—")+"</td><td>"+escapeMLHtml(r.asin||"—")+"</td><td>"+escapeMLHtml(r.fnsku||"—")+"</td><td><b>"+r.quantity+"</b></td><td>"+r.box1+"</td><td>"+r.box2+"</td></tr>").join("")+"</tbody></table>":"<div class='status'>No hay resultados.</div>";
+ const out=document.getElementById("amazonFbaRows"),q=(document.getElementById("amazonFbaSearch")?.value||"").trim().toLowerCase();
+ const rows=amazonFbaRows.filter(r=>[r.amazon_sku,r.title,r.asin,r.fnsku,r.barcode].join(" ").toLowerCase().includes(q));
+ out.innerHTML=rows.length?"<table class='full-inbound-table'><thead><tr><th>SKU Amazon / cantidad</th><th>Título / ASIN / FNSKU</th><th>Asociación interna</th></tr></thead><tbody>"+rows.map(r=>{const i=amazonFbaRows.indexOf(r),m=amazonFbaMappings[r.amazon_sku];return "<tr><td><b>"+escapeMLHtml(r.amazon_sku||"—")+"</b><br>Cantidad: "+r.quantity+"</td><td>"+escapeMLHtml(r.title||"—")+"<br><small>ASIN "+escapeMLHtml(r.asin||"—")+" · FNSKU "+escapeMLHtml(r.fnsku||"—")+"</small></td><td>"+(m?"<b>Asociado:</b> "+escapeMLHtml(m.product_sku)+" · "+escapeMLHtml(m.product_base_key):"<b>Pendiente</b>")+"<div class='row' style='margin-top:6px'><select id='amazonFbaBase-"+i+"'><option value='bikebeat'>BIKEBEAT</option><option value='odkl'>ODKL</option></select><input id='amazonFbaFind-"+i+"' placeholder='SKU o título'><button type='button' class='ghost' onclick='searchAmazonFbaProduct("+i+")'>Buscar</button></div><select id='amazonFbaResult-"+i+"' style='width:100%;margin-top:6px'></select><button type='button' style='margin-top:6px' onclick='saveAmazonFbaMapping("+i+")'>Guardar relación FBA</button><div class='muted' id='amazonFbaMsg-"+i+"'></div></td></tr>";}).join("")+"</tbody></table>":"<div class='status'>No hay resultados.</div>";
 }
-function exportAmazonFbaCsv(){
- if(!amazonFbaRows.length){alert("Primero lee un CSV.");return;}
- const ws=XLSX.utils.json_to_sheet(amazonFbaRows),wb=XLSX.utils.book_new();
- XLSX.utils.book_append_sheet(wb,ws,"Amazon FBA");XLSX.writeFile(wb,"revision_amazon_fba.csv",{bookType:"csv"});
+async function searchAmazonFbaProduct(i){
+ const row=amazonFbaRows[i],base=document.getElementById("amazonFbaBase-"+i).value,input=document.getElementById("amazonFbaFind-"+i),select=document.getElementById("amazonFbaResult-"+i),msg=document.getElementById("amazonFbaMsg-"+i),term=(input.value||"").trim()||row.title;
+ if(term.length<2){msg.textContent="Escribe al menos dos caracteres.";return;}
+ try{msg.textContent="Buscando…";const clean=term.replace(/[%_,]/g," ").trim(),{data,error}=await dbClients[base].from("products").select("id,sku,name,stock,active").eq("active",true).or("sku.ilike.%"+clean+"%,name.ilike.%"+clean+"%").limit(30);if(error)throw error;amazonFbaProductResults[i]=data||[];select.innerHTML=(data||[]).map((p,j)=>"<option value='"+j+"'>"+escapeMLHtml(p.sku||"Sin SKU")+" · "+escapeMLHtml(p.name||"")+" · Stock "+Number(p.stock||0)+"</option>").join("");msg.textContent=data?.length?data.length+" coincidencias. Confirma el producto exacto.":"Sin coincidencias."; }catch(e){msg.textContent="Error: "+e.message;}
 }
+async function saveAmazonFbaMapping(i){
+ if(!isAdminSession()){alert("Solo un administrador puede guardar asociaciones FBA.");return;}
+ const row=amazonFbaRows[i],base=document.getElementById("amazonFbaBase-"+i).value,p=amazonFbaProductResults[i]?.[Number(document.getElementById("amazonFbaResult-"+i).value)],msg=document.getElementById("amazonFbaMsg-"+i);
+ if(!row?.amazon_sku||!p?.sku){msg.textContent="Selecciona un producto interno con SKU.";return;}
+ if(!confirm("Confirmas que "+row.amazon_sku+" de Amazon FBA corresponde a "+p.sku+" · "+p.name+"?"))return;
+ try{const session=(await dbClients.bikebeat.auth.getSession()).data?.session;if(!session?.user)throw new Error("No hay sesión de Bikebeat.");const payload={marketplace_id:"A1AM78C64UM0Y8",seller_sku:row.amazon_sku,asin:row.asin||null,fnsku:row.fnsku||null,product_base_key:base,product_sku:p.sku,source_title:row.title||null,updated_at:new Date().toISOString()};const {error}=await dbClients.bikebeat.from("amazon_fba_inbound_sku_mappings").upsert(payload,{onConflict:"marketplace_id,seller_sku"});if(error)throw error;amazonFbaMappings[row.amazon_sku]=payload;msg.textContent="Relación FBA guardada.";renderAmazonFbaRows();}catch(e){msg.textContent="No se pudo guardar: "+e.message;}
+}
+function exportAmazonFbaCsv(){if(!amazonFbaRows.length){alert("Primero lee un CSV.");return;}const ws=XLSX.utils.json_to_sheet(amazonFbaRows),wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,"Amazon FBA");XLSX.writeFile(wb,"revision_amazon_fba.csv",{bookType:"csv"});}
 </script>
 </body></html>
