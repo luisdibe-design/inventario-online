@@ -1434,7 +1434,7 @@ async function loadProducts(){
   if(!data?.length){out.innerHTML='<div class="status">No se encontraron productos con esos criterios.</div>';return;}
   const baseKey=String(activeBaseKey||localStorage.getItem('inventarioBase')||'bikebeat').toLowerCase();
   const skuPage=[...new Set(data.map(p=>String(p.sku||'').trim()).filter(Boolean))];
-  const reservationResult=await supa.rpc('get_product_reservation_totals',{p_base_key:baseKey,p_skus:skuPage});
+  const reservationResult=await dbClients.bikebeat.rpc('get_product_reservation_totals',{p_base_key:baseKey,p_skus:skuPage});
   if(reservationResult.error){
     out.innerHTML='<div class="status" style="border-color:#a63a48;color:#ffd5da">No se pudo consultar el inventario reservado. Por seguridad no se mostrarán cantidades disponibles como si estuvieran libres. Detalle: '+esc(reservationResult.error.message)+'</div>';
     return;
