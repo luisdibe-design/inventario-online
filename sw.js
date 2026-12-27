@@ -1,4 +1,4 @@
-const CACHE_NAME='inventario-online-v133';
+const CACHE_NAME='inventario-online-v134';
 const APP_SHELL = [
   "./",
   "./index.html",
