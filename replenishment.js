@@ -88,9 +88,9 @@
         // Proyección conservadora: un pico de 7 días no puede elevar el ritmo mensual más de 50%.
         const daily=rising?Math.min(recentDaily,avg30Daily*1.5):avg30Daily, target=Math.ceil(daily*30),suggested=Math.max(0,target-available);
         const isKit=bb.kitIds.has(String(p.id))||!!(other&&od.kitIds.has(String(other.id)))||(typeof kitComponentConfig==='function'&&!!kitComponentConfig(p));
-        return {sku,name:p.name||'',stockBB,stockOD,reserved,sales30,last7:s.last7,rising,avg30Daily,recentDaily,forecastDaily:daily,available,target,suggested,isKit};
-      });
-      render();msg.textContent='Análisis actualizado: '+rowsCache.length+' productos activos de BIKEBEAT. Datos de existencias y reservas de ambas bases; demanda calculada con salidas BIKEBEAT de los últimos 30 días.';
+        return {sku,name:p.name||'',stockBB,stockOD,reserved,sales30,last7:s.last7,rising,avg30Daily,recentDaily,forecastDaily:daily,available,target,suggested,isKit,active:p.active!==false};
+      }).filter(r=>!r.isKit&&r.active);
+      render();msg.textContent='Análisis actualizado: '+rowsCache.length+' productos activos no-kit de BIKEBEAT. Se excluyen kits virtuales e inactivos. Datos de existencias y reservas de ambas bases; demanda calculada con salidas BIKEBEAT de los últimos 30 días.';
     }catch(e){msg.textContent='No se pudo completar el análisis: '+(e?.message||String(e));}
     finally{btn.disabled=false;btn.textContent='Actualizar análisis';}
   }
