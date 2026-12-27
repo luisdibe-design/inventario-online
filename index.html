@@ -1397,14 +1397,26 @@ function changeProductPage(delta){productListPage=Math.max(0,productListPage+del
 function renderProductListControls(total){
   const letters='ABCDEFGHIJKLMNOPQRSTUVWXYZÑ'.split('');
   const activeStyle='background:var(--accent,#2563eb);color:white;border-color:var(--accent,#2563eb)';
-  const letterButtons=letters.map(letter=>`<button type="button" class="ghost" style="min-width:34px;padding:7px 9px;${productInitialFilter===letter?activeStyle:''}" onclick="setProductInitial('${letter}')">${letter}</button>`).join('');
-  const allButton=`<button type="button" class="ghost" style="padding:7px 11px;${!productInitialFilter?activeStyle:''}" onclick="setProductInitial('')">Todos</button>`;
-  const noPriceButton=`<button type="button" class="ghost" style="padding:7px 11px;${productInitialFilter==='S/Precio'?activeStyle:''}" onclick="setProductInitial('S/Precio')">S/Precio</button>`;
+  const letterButtons=letters.map(letter=>`<button type="button" class="ghost" style="min-width:34px;padding:7px 9px;${productInitialFilter===letter?activeStyle:''}" data-product-initial="${letter}">${letter}</button>`).join('');
+  const allButton=`<button type="button" class="ghost" style="padding:7px 11px;${!productInitialFilter?activeStyle:''}" data-product-initial="">Todos</button>`;
+  const noPriceButton=`<button type="button" class="ghost" style="padding:7px 11px;${productInitialFilter==='S/Precio'?activeStyle:''}" data-product-initial="S/Precio">S/Precio</button>`;
   const pageCount=Math.max(1,Math.ceil((total||0)/PRODUCT_LIST_PAGE_SIZE));
   const start=total?productListPage*PRODUCT_LIST_PAGE_SIZE+1:0;
   const end=Math.min((productListPage+1)*PRODUCT_LIST_PAGE_SIZE,total||0);
-  const sortButtons=`<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0"><b style="margin-right:4px">Ordenar listado:</b><button type="button" class="ghost" style="${productStockSort==='name'?'background:var(--accent,#2563eb);color:white;border-color:var(--accent,#2563eb)':''}" onclick="setProductStockSort('name')">Alfabético</button><button type="button" class="ghost" style="${productStockSort==='stock_desc'?'background:var(--accent,#2563eb);color:white;border-color:var(--accent,#2563eb)':''}" onclick="setProductStockSort('stock_desc')">Stock: mayor a menor ↓</button><button type="button" class="ghost" style="${productStockSort==='stock_asc'?'background:var(--accent,#2563eb);color:white;border-color:var(--accent,#2563eb)':''}" onclick="setProductStockSort('stock_asc')">Stock: menor a mayor ↑</button></div>`;
-  document.getElementById('productListControls').innerHTML=`<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:10px"><b style="width:100%;margin-bottom:2px">Buscar por letra inicial</b>${allButton}${letterButtons}${noPriceButton}</div>${sortButtons}<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin:8px 0 12px"><span class="muted">Mostrando ${start}–${end} de ${total||0} productos${productInitialFilter?` · Inicial: ${productInitialFilter}`:''}${productStockSort==='stock_desc'?' · Stock de mayor a menor':productStockSort==='stock_asc'?' · Stock de menor a mayor':''}</span><div class="row" style="gap:6px;margin:0"><button type="button" class="ghost" onclick="changeProductPage(-1)" ${productListPage<=0?'disabled':''}>← Anterior</button><span class="muted" style="align-self:center">Página ${Math.min(productListPage+1,pageCount)} de ${pageCount}</span><button type="button" class="ghost" onclick="changeProductPage(1)" ${productListPage+1>=pageCount?'disabled':''}>Siguiente →</button></div></div>`;
+  const sortButtons=`<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0"><b style="margin-right:4px">Ordenar listado:</b><button type="button" class="ghost" style="${productStockSort==='name'?'background:var(--accent,#2563eb);color:white;border-color:var(--accent,#2563eb)':''}" data-product-sort="name">Alfabético</button><button type="button" class="ghost" style="${productStockSort==='stock_desc'?'background:var(--accent,#2563eb);color:white;border-color:var(--accent,#2563eb)':''}" data-product-sort="stock_desc">Stock: mayor a menor ↓</button><button type="button" class="ghost" style="${productStockSort==='stock_asc'?'background:var(--accent,#2563eb);color:white;border-color:var(--accent,#2563eb)':''}" data-product-sort="stock_asc">Stock: menor a mayor ↑</button></div>`;
+  document.getElementById('productListControls').innerHTML=`<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:10px"><b style="width:100%;margin-bottom:2px">Buscar por letra inicial</b>${allButton}${letterButtons}${noPriceButton}</div>${sortButtons}<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin:8px 0 12px"><span class="muted">Mostrando ${start}–${end} de ${total||0} productos${productInitialFilter?` · Inicial: ${productInitialFilter}`:''}${productStockSort==='stock_desc'?' · Stock de mayor a menor':productStockSort==='stock_asc'?' · Stock de menor a mayor':''}</span><div class="row" style="gap:6px;margin:0"><button type="button" class="ghost" data-product-page="-1" ${productListPage<=0?'disabled':''}>← Anterior</button><span class="muted" style="align-self:center">Página ${Math.min(productListPage+1,pageCount)} de ${pageCount}</span><button type="button" class="ghost" data-product-page="1" ${productListPage+1>=pageCount?'disabled':''}>Siguiente →</button></div></div>`;
+}
+// Delegación estable para controles de Productos, aunque la barra se vuelva a dibujar.
+if(!window.__productControlsDelegated){
+  window.__productControlsDelegated=true;
+  document.addEventListener('click',event=>{
+    const initial=event.target.closest('[data-product-initial]');
+    if(initial){setProductInitial(initial.getAttribute('data-product-initial')||'');return;}
+    const sort=event.target.closest('[data-product-sort]');
+    if(sort){setProductStockSort(sort.getAttribute('data-product-sort'));return;}
+    const page=event.target.closest('[data-product-page]');
+    if(page){changeProductPage(Number(page.getAttribute('data-product-page'))||0);}
+  });
 }
 async function loadProducts(){
   const term=document.getElementById('q').value.trim();
