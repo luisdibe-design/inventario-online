@@ -47,7 +47,7 @@
   function statusFor(r){
     if(r.isKit)return ['Kit virtual','kit'];
     if(r.available<=0&&r.sales28>0)return ['Agotado','red'];
-    if(r.suggested>0)return ['Reponer','yellow'];
+    if(r.suggested28>0)return ['Reponer','yellow'];
     if(r.sales28===0)return ['Sin ventas','gray'];
     return ['Cubierto','green'];
   }
@@ -63,9 +63,9 @@
     const select=$('replenishmentFilter');
     const filter=activeFilter,search=($('replenishmentSearch')?.value||'').trim().toLowerCase();
     if(select&&select.value!==filter)select.value=filter;
-    let rows=rowsCache.filter(r=>(filter==='all'||(filter==='reorder'&&r.suggested28>0)||(filter==='rising'&&r.rising)||(filter==='zero'&&r.available<=0&&r.sales30>0))&&(!search||[r.sku,r.name].some(x=>String(x||'').toLowerCase().includes(search))));
-    rows.sort((a,b)=>b.suggested-a.suggested||b.sales28-a.sales28||a.name.localeCompare(b.name,'es'));
-    const count=rowsCache.filter(r=>r.suggested28>0).length,rising=rowsCache.filter(r=>r.rising).length,zero=rowsCache.filter(r=>r.available<=0&&r.sales30>0).length;
+    let rows=rowsCache.filter(r=>(filter==='all'||(filter==='reorder'&&r.suggested28>0)||(filter==='rising'&&r.rising)||(filter==='zero'&&r.available<=0&&r.sales28>0))&&(!search||[r.sku,r.name].some(x=>String(x||'').toLowerCase().includes(search))));
+    rows.sort((a,b)=>b.suggested28-a.suggested28||b.sales28-a.sales28||a.name.localeCompare(b.name,'es'));
+    const count=rowsCache.filter(r=>r.suggested28>0).length,rising=rowsCache.filter(r=>r.rising).length,zero=rowsCache.filter(r=>r.available<=0&&r.sales28>0).length;
     const metrics=[['reorder','Reponer',count],['rising','Demanda creciente',rising],['zero','Agotados con venta',zero],['all','Analizados',rowsCache.length]];
     $('replenishmentMetrics').innerHTML=metrics.map(x=>'<button type="button" data-replenishment-card="'+x[0]+'" aria-pressed="'+(filter===x[0]?'true':'false')+'" class="card" style="margin:0;padding:10px;text-align:left;cursor:pointer;border:1px solid '+(filter===x[0]?'var(--accent,#4b8)':'var(--line)')+';background:'+(filter===x[0]?'var(--panel2)':'var(--panel)')+'"><div class="muted">'+x[1]+'</div><div style="font-size:23px;font-weight:800">'+x[2]+'</div></button>').join('');
     $('replenishmentMetrics').querySelectorAll('[data-replenishment-card]').forEach(el=>el.addEventListener('click',()=>setReplenishmentFilter(el.getAttribute('data-replenishment-card'))));
