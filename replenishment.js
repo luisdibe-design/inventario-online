@@ -84,10 +84,11 @@
       rowsCache=bb.products.filter(p=>String(p.sku||'').trim()).map(p=>{
         const sku=String(p.sku).trim(),key=sku.toUpperCase(),other=odBySku.get(key),stockBB=Number(p.stock||0),stockOD=Number(other?.stock||0),reservedBB=bbRes.get(key)||0,reservedOD=odRes.get(key)||0,reserved=reservedBB+reservedOD;
         const available=Math.max(0,stockBB+stockOD-reserved-1),s=sales.get(String(p.id))||{total:0,last7:0,previous23:0},sales30=Math.round(s.total*100)/100;
-        const prevDaily=s.previous23/23, recentDaily=s.last7/7, rising=s.previous23>0&&recentDaily>prevDaily*1.25&&s.last7>=3;
-        const daily=rising?recentDaily:s.total/30, target=Math.ceil(daily*30),suggested=Math.max(0,target-available);
+        const prevDaily=s.previous23/23, recentDaily=s.last7/7, avg30Daily=s.total/30, rising=s.previous23>0&&recentDaily>prevDaily*1.25&&s.last7>=3;
+        // Proyección conservadora: un pico de 7 días no puede elevar el ritmo mensual más de 50%.
+        const daily=rising?Math.min(recentDaily,avg30Daily*1.5):avg30Daily, target=Math.ceil(daily*30),suggested=Math.max(0,target-available);
         const isKit=bb.kitIds.has(String(p.id))||!!(other&&od.kitIds.has(String(other.id)))||(typeof kitComponentConfig==='function'&&!!kitComponentConfig(p));
-        return {sku,name:p.name||'',stockBB,stockOD,reserved,sales30,last7:s.last7,rising,available,target,suggested,isKit};
+        return {sku,name:p.name||'',stockBB,stockOD,reserved,sales30,last7:s.last7,rising,avg30Daily,recentDaily,forecastDaily:daily,available,target,suggested,isKit};
       });
       render();msg.textContent='Análisis actualizado: '+rowsCache.length+' productos activos de BIKEBEAT. Datos de existencias y reservas de ambas bases; demanda calculada con salidas BIKEBEAT de los últimos 30 días.';
     }catch(e){msg.textContent='No se pudo completar el análisis: '+(e?.message||String(e));}
@@ -95,7 +96,7 @@
   }
   function exportExcel(){
     if(!rowsCache.length){alert('Primero ejecuta el análisis.');return;}
-    const data=rowsCache.map(r=>({SKU:r.sku,Producto:r.name,'Stock BIKEBEAT':r.stockBB,'Stock ODKL':r.stockOD,Reservas:r.reserved,'Disponible neto':r.isKit?'Revisar kit':r.available,'Ventas últimos 30 días':r.sales30,'Ventas últimos 7 días':r.last7,'Demanda creciente':r.rising?'Sí':'No','Reposición sugerida':r.isKit?'Revisar kit':r.suggested,Estado:statusFor(r)[0]}));
+    const data=rowsCache.map(r=>({SKU:r.sku,Producto:r.name,'Stock BIKEBEAT':r.stockBB,'Stock ODKL':r.stockOD,Reservas:r.reserved,'Disponible neto':r.isKit?'Revisar kit':r.available,'Ventas últimos 30 días':r.sales30,'Ventas últimos 7 días':r.last7,'Demanda creciente':r.rising?'Sí':'No','Promedio diario 30d':Number(r.avg30Daily||0).toFixed(2),'Promedio diario 7d':Number(r.recentDaily||0).toFixed(2),'Ritmo proyectado diario':Number(r.forecastDaily||0).toFixed(2),'Reposición sugerida':r.isKit?'Revisar kit':r.suggested,Estado:statusFor(r)[0]}));
     const ws=XLSX.utils.json_to_sheet(data),wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Reposición');XLSX.writeFile(wb,'analisis_reposicion_'+(typeof localDate==='function'?localDate():dateISO(new Date()))+'.xlsx');
   }
   // Delegación para filtros dinámicos del panel: funciona aunque se actualice su contenido.
