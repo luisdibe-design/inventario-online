@@ -97,6 +97,9 @@
       if(event.target?.matches?.('[data-replenishment-filter]'))render();
     });
   }
+  const searchInput=$('replenishmentSearch'),filterSelect=$('replenishmentFilter');
+  if(searchInput) searchInput.addEventListener('input',render);
+  if(filterSelect) filterSelect.addEventListener('change',render);
   window.runReplenishmentAnalysis=analyze;
   window.filterReplenishment=render;
   window.exportReplenishmentExcel=exportExcel;
