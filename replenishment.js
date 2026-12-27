@@ -1,0 +1,89 @@
+(function(){
+  const PANEL_ID='replenishmentPanel';
+  let rowsCache=[];
+  const $=id=>document.getElementById(id);
+  const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const dateISO=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+  async function allRows(query){
+    const out=[];let start=0;
+    while(true){const {data,error}=await query.range(start,start+999);if(error)throw error;const batch=data||[];out.push(...batch);if(batch.length<1000)break;start+=1000;}
+    return out;
+  }
+  async function readReservations(client,baseKey,products){
+    const skus=[...new Set(products.map(p=>String(p.sku||'').trim()).filter(Boolean))], map=new Map();
+    for(let i=0;i<skus.length;i+=500){
+      const {data,error}=await client.rpc('get_active_inventory_reservations',{p_base_key:baseKey,p_skus:skus.slice(i,i+500)});
+      if(error)throw new Error('No se pudieron consultar las reservas de '+baseKey.toUpperCase()+': '+error.message);
+      for(const r of(data||[])){const k=String(r.sku||'').trim().toUpperCase();map.set(k,(map.get(k)||0)+Number(r.quantity||0));}
+    }
+    return map;
+  }
+  async function loadBase(client,baseKey){
+    const products=await allRows(client.from('products').select('id,sku,name,stock,active,description').eq('active',true).order('name',{ascending:true}));
+    const reservations=await readReservations(client,baseKey,products);
+    return {products,reservations};
+  }
+  async function loadSales(client){
+    const today=new Date();today.setHours(0,0,0,0);
+    const start=new Date(today);start.setDate(start.getDate()-29);
+    const end=new Date(today);end.setDate(end.getDate()+1);
+    const moves=await allRows(client.from('movements').select('product_id,quantity,movement_date,notes,reference,channel,order_ref').eq('type','salida').gte('movement_date',dateISO(start)+'T00:00:00').lt('movement_date',dateISO(end)+'T00:00:00').order('movement_date',{ascending:true}));
+    const sales=new Map();
+    for(const m of moves){
+      const note=String(m.notes||'').toLowerCase(),channel=String(m.channel||'').toLowerCase();
+      if(note.includes('transferencia de inventario')||note.includes('reversión')||note.includes('reversion')||channel.includes('transferencia'))continue;
+      const id=String(m.product_id||'');if(!id)continue;
+      const q=Math.max(0,Number(m.quantity||0));if(!q)continue;
+      let a=sales.get(id);if(!a){a={total:0,last7:0,previous23:0};sales.set(id,a);}
+      a.total+=q;
+      const d=new Date(m.movement_date);if(!Number.isNaN(d.getTime())){const days=(today-d)/(86400000);if(days>=0&&days<7)a.last7+=q;else if(days>=7&&days<30)a.previous23+=q;}
+    }
+    return sales;
+  }
+  function statusFor(r){
+    if(r.isKit)return ['Kit virtual','kit'];
+    if(r.available<=0&&r.sales30>0)return ['Agotado','red'];
+    if(r.suggested>0)return ['Reponer','yellow'];
+    if(r.sales30===0)return ['Sin ventas','gray'];
+    return ['Cubierto','green'];
+  }
+  function render(){
+    const host=$('replenishmentResults');if(!host)return;
+    const filter=$('replenishmentFilter')?.value||'all',search=($('replenishmentSearch')?.value||'').trim().toLowerCase();
+    let rows=rowsCache.filter(r=>(filter==='all'||(filter==='reorder'&&r.suggested>0)||(filter==='rising'&&r.rising)||(filter==='zero'&&r.available<=0&&r.sales30>0))&&(!search||[r.sku,r.name].some(x=>String(x||'').toLowerCase().includes(search))));
+    rows.sort((a,b)=>b.suggested-a.suggested||b.sales30-a.sales30||a.name.localeCompare(b.name,'es'));
+    const count=rowsCache.filter(r=>r.suggested>0).length,rising=rowsCache.filter(r=>r.rising).length,zero=rowsCache.filter(r=>r.available<=0&&r.sales30>0).length;
+    $('replenishmentMetrics').innerHTML=[['Reponer',count],['Demanda creciente',rising],['Agotados con venta',zero],['Analizados',rowsCache.length]].map(x=>'<div class="card" style="margin:0;padding:10px"><div class="muted">'+x[0]+'</div><div style="font-size:23px;font-weight:800">'+x[1]+'</div></div>').join('');
+    if(!rows.length){host.innerHTML='<div class="status">No hay productos para este filtro.</div>';return;}
+    host.innerHTML='<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;min-width:850px"><thead><tr><th style="text-align:left;padding:9px">SKU</th><th style="text-align:left;padding:9px">Producto</th><th style="text-align:right;padding:9px">Stock BIKEBEAT</th><th style="text-align:right;padding:9px">Stock ODKL</th><th style="text-align:right;padding:9px">Reservas</th><th style="text-align:right;padding:9px">Disponible*</th><th style="text-align:right;padding:9px">Ventas 30 días</th><th style="text-align:right;padding:9px">Sugerencia</th><th style="text-align:left;padding:9px">Estado</th></tr></thead><tbody>'+rows.map(r=>{const s=statusFor(r);return '<tr style="border-top:1px solid var(--line)"><td style="padding:9px;white-space:nowrap">'+esc(r.sku)+'</td><td style="padding:9px">'+esc(r.name)+(r.rising?' <span style="color:#f4c15d;font-size:11px;font-weight:700">↑ CRECIENTE</span>':'')+'</td><td style="padding:9px;text-align:right">'+r.stockBB+'</td><td style="padding:9px;text-align:right">'+r.stockOD+'</td><td style="padding:9px;text-align:right">'+r.reserved+'</td><td style="padding:9px;text-align:right;font-weight:700">'+(r.isKit?'—':r.available)+'</td><td style="padding:9px;text-align:right">'+r.sales30+'</td><td style="padding:9px;text-align:right;font-weight:800">'+(r.isKit?'—':r.suggested)+'</td><td style="padding:9px"><span style="display:inline-block;padding:4px 8px;border-radius:7px;background:'+(s[1]==='red'?'#7f2631':s[1]==='yellow'?'#6b5121':s[1]==='green'?'#174d36':s[1]==='kit'?'#343b52':'#303640')+';color:#fff;font-size:11px;font-weight:700">'+s[0]+'</span></td></tr>';}).join('')+'</tbody></table></div><p class="muted" style="font-size:11px;margin-top:8px">* Disponible = stock físico BIKEBEAT + ODKL − reservas activas de ambas bases − 1 pieza de seguridad. Los kits virtuales se muestran sin sugerencia automática para evitar duplicar componentes.</p>';
+  }
+  async function analyze(){
+    const btn=$('replenishmentRun'),msg=$('replenishmentStatus');if(!btn||btn.disabled)return;
+    btn.disabled=true;btn.textContent='Analizando…';msg.textContent='Consultando existencias, reservas y salidas registradas…';$('replenishmentResults').innerHTML='';
+    try{
+      if(typeof dbClients==='undefined'||!dbClients.bikebeat||!dbClients.odkl)throw new Error('No están disponibles las conexiones a BIKEBEAT y ODKL.');
+      if(typeof ensureOtherBaseSession==='function'){const ok=await ensureOtherBaseSession();if(!ok)throw new Error('No se pudo abrir la sesión de la otra base. Cambia a esa base e inicia sesión para habilitar la consulta combinada.');}
+      const [bb,od,sales]=await Promise.all([loadBase(dbClients.bikebeat,'bikebeat'),loadBase(dbClients.odkl,'odkl'),loadSales(dbClients.bikebeat)]);
+      const odBySku=new Map();for(const p of od.products){const k=String(p.sku||'').trim().toUpperCase();if(k)odBySku.set(k,p);}
+      const odRes=od.reservations,bbRes=bb.reservations;
+      rowsCache=bb.products.filter(p=>String(p.sku||'').trim()).map(p=>{
+        const sku=String(p.sku).trim(),key=sku.toUpperCase(),other=odBySku.get(key),stockBB=Number(p.stock||0),stockOD=Number(other?.stock||0),reservedBB=bbRes.get(key)||0,reservedOD=odRes.get(key)||0,reserved=reservedBB+reservedOD;
+        const available=Math.max(0,stockBB+stockOD-reserved-1),s=sales.get(String(p.id))||{total:0,last7:0,previous23:0},sales30=Math.round(s.total*100)/100;
+        const prevDaily=s.previous23/23, recentDaily=s.last7/7, rising=s.previous23>0&&recentDaily>prevDaily*1.25&&s.last7>=3;
+        const daily=rising?recentDaily:s.total/30, target=Math.ceil(daily*30),suggested=Math.max(0,target-available);
+        const isKit=typeof kitComponentConfig==='function'&&!!kitComponentConfig(p);
+        return {sku,name:p.name||'',stockBB,stockOD,reserved,sales30,last7:s.last7,rising,available,target,suggested,isKit};
+      });
+      render();msg.textContent='Análisis actualizado: '+rowsCache.length+' productos activos de BIKEBEAT. Datos de existencias y reservas de ambas bases; demanda calculada con salidas BIKEBEAT de los últimos 30 días.';
+    }catch(e){msg.textContent='No se pudo completar el análisis: '+(e?.message||String(e));}
+    finally{btn.disabled=false;btn.textContent='Actualizar análisis';}
+  }
+  function exportExcel(){
+    if(!rowsCache.length){alert('Primero ejecuta el análisis.');return;}
+    const data=rowsCache.map(r=>({SKU:r.sku,Producto:r.name,'Stock BIKEBEAT':r.stockBB,'Stock ODKL':r.stockOD,Reservas:r.reserved,'Disponible neto':r.isKit?'Revisar kit':r.available,'Ventas últimos 30 días':r.sales30,'Ventas últimos 7 días':r.last7,'Demanda creciente':r.rising?'Sí':'No','Reposición sugerida':r.isKit?'Revisar kit':r.suggested,Estado:statusFor(r)[0]}));
+    const ws=XLSX.utils.json_to_sheet(data),wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Reposición');XLSX.writeFile(wb,'analisis_reposicion_'+(typeof localDate==='function'?localDate():dateISO(new Date()))+'.xlsx');
+  }
+  window.runReplenishmentAnalysis=analyze;
+  window.filterReplenishment=render;
+  window.exportReplenishmentExcel=exportExcel;
+})();
