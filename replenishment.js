@@ -21,7 +21,10 @@
   async function loadBase(client,baseKey){
     const products=await allRows(client.from('products').select('id,sku,name,stock,active,description').eq('active',true).order('name',{ascending:true}));
     const reservations=await readReservations(client,baseKey,products);
-    return {products,reservations};
+    const {data:recipes,error:recipeError}=await client.from('kit_recipes').select('kit_product_id').eq('base_key',baseKey).eq('active',true);
+    if(recipeError)throw new Error('No se pudieron consultar los kits de '+baseKey.toUpperCase()+': '+recipeError.message);
+    const kitIds=new Set((recipes||[]).map(r=>String(r.kit_product_id)));
+    return {products,reservations,kitIds};
   }
   async function loadSales(client){
     const today=new Date();today.setHours(0,0,0,0);
@@ -71,7 +74,7 @@
         const available=Math.max(0,stockBB+stockOD-reserved-1),s=sales.get(String(p.id))||{total:0,last7:0,previous23:0},sales30=Math.round(s.total*100)/100;
         const prevDaily=s.previous23/23, recentDaily=s.last7/7, rising=s.previous23>0&&recentDaily>prevDaily*1.25&&s.last7>=3;
         const daily=rising?recentDaily:s.total/30, target=Math.ceil(daily*30),suggested=Math.max(0,target-available);
-        const isKit=typeof kitComponentConfig==='function'&&!!kitComponentConfig(p);
+        const isKit=bb.kitIds.has(String(p.id))||!!(other&&od.kitIds.has(String(other.id)))||(typeof kitComponentConfig==='function'&&!!kitComponentConfig(p));
         return {sku,name:p.name||'',stockBB,stockOD,reserved,sales30,last7:s.last7,rising,available,target,suggested,isKit};
       });
       render();msg.textContent='Análisis actualizado: '+rowsCache.length+' productos activos de BIKEBEAT. Datos de existencias y reservas de ambas bases; demanda calculada con salidas BIKEBEAT de los últimos 30 días.';
