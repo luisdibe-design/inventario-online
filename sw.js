@@ -1,8 +1,8 @@
-const CACHE_NAME='inventario-online-v129';
+const CACHE_NAME='inventario-online-v130';
 const APP_SHELL = [
   "./",
   "./index.html",
-  "./manifest.webmanifest?v=129",
+  "./manifest.webmanifest?v=130",
   "./icon-192-v2.png",
   "./icon-512-v2.png",
   "./favicon-64-v2.png",
