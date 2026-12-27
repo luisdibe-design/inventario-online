@@ -87,6 +87,16 @@
     const data=rowsCache.map(r=>({SKU:r.sku,Producto:r.name,'Stock BIKEBEAT':r.stockBB,'Stock ODKL':r.stockOD,Reservas:r.reserved,'Disponible neto':r.isKit?'Revisar kit':r.available,'Ventas últimos 30 días':r.sales30,'Ventas últimos 7 días':r.last7,'Demanda creciente':r.rising?'Sí':'No','Reposición sugerida':r.isKit?'Revisar kit':r.suggested,Estado:statusFor(r)[0]}));
     const ws=XLSX.utils.json_to_sheet(data),wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Reposición');XLSX.writeFile(wb,'analisis_reposicion_'+(typeof localDate==='function'?localDate():dateISO(new Date()))+'.xlsx');
   }
+  // Delegación para filtros dinámicos del panel: funciona aunque se actualice su contenido.
+  if(!window.__replenishmentFiltersDelegated){
+    window.__replenishmentFiltersDelegated=true;
+    document.addEventListener('input',event=>{
+      if(event.target?.matches?.('[data-replenishment-search]'))render();
+    });
+    document.addEventListener('change',event=>{
+      if(event.target?.matches?.('[data-replenishment-filter]'))render();
+    });
+  }
   window.runReplenishmentAnalysis=analyze;
   window.filterReplenishment=render;
   window.exportReplenishmentExcel=exportExcel;
