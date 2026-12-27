@@ -18,9 +18,10 @@
     }
     return map;
   }
-  async function loadBase(client,baseKey){
+  async function loadBase(client,baseKey,reservationClient=client){
     const products=await allRows(client.from('products').select('id,sku,name,stock,active,description').eq('active',true).order('name',{ascending:true}));
-    const reservations=await readReservations(client,baseKey,products);
+    // Las reservas de ambas bases se centralizan en BIKEBEAT; ODKL no expone esta RPC.
+    const reservations=await readReservations(reservationClient,baseKey,products);
     const {data:recipes,error:recipeError}=await client.from('kit_recipes').select('kit_product_id').eq('base_key',baseKey).eq('active',true);
     if(recipeError)throw new Error('No se pudieron consultar los kits de '+baseKey.toUpperCase()+': '+recipeError.message);
     const kitIds=new Set((recipes||[]).map(r=>String(r.kit_product_id)));
@@ -66,7 +67,7 @@
     try{
       if(typeof dbClients==='undefined'||!dbClients.bikebeat||!dbClients.odkl)throw new Error('No están disponibles las conexiones a BIKEBEAT y ODKL.');
       if(typeof ensureOtherBaseSession==='function'){const ok=await ensureOtherBaseSession();if(!ok)throw new Error('No se pudo abrir la sesión de la otra base. Cambia a esa base e inicia sesión para habilitar la consulta combinada.');}
-      const [bb,od,sales]=await Promise.all([loadBase(dbClients.bikebeat,'bikebeat'),loadBase(dbClients.odkl,'odkl'),loadSales(dbClients.bikebeat)]);
+      const [bb,od,sales]=await Promise.all([loadBase(dbClients.bikebeat,'bikebeat',dbClients.bikebeat),loadBase(dbClients.odkl,'odkl',dbClients.bikebeat),loadSales(dbClients.bikebeat)]);
       const odBySku=new Map();for(const p of od.products){const k=String(p.sku||'').trim().toUpperCase();if(k)odBySku.set(k,p);}
       const odRes=od.reservations,bbRes=bb.reservations;
       rowsCache=bb.products.filter(p=>String(p.sku||'').trim()).map(p=>{
