@@ -51,15 +51,26 @@
     if(r.sales30===0)return ['Sin ventas','gray'];
     return ['Cubierto','green'];
   }
+  let activeFilter='all';
+  function setReplenishmentFilter(value){
+    activeFilter=value||'all';
+    const select=$('replenishmentFilter');
+    if(select)select.value=activeFilter;
+    render();
+  }
   function render(){
     const host=$('replenishmentResults');if(!host)return;
-    const filter=$('replenishmentFilter')?.value||'all',search=($('replenishmentSearch')?.value||'').trim().toLowerCase();
+    const select=$('replenishmentFilter');
+    const filter=activeFilter,search=($('replenishmentSearch')?.value||'').trim().toLowerCase();
+    if(select&&select.value!==filter)select.value=filter;
     let rows=rowsCache.filter(r=>(filter==='all'||(filter==='reorder'&&r.suggested>0)||(filter==='rising'&&r.rising)||(filter==='zero'&&r.available<=0&&r.sales30>0))&&(!search||[r.sku,r.name].some(x=>String(x||'').toLowerCase().includes(search))));
     rows.sort((a,b)=>b.suggested-a.suggested||b.sales30-a.sales30||a.name.localeCompare(b.name,'es'));
     const count=rowsCache.filter(r=>r.suggested>0).length,rising=rowsCache.filter(r=>r.rising).length,zero=rowsCache.filter(r=>r.available<=0&&r.sales30>0).length;
-    $('replenishmentMetrics').innerHTML=[['Reponer',count],['Demanda creciente',rising],['Agotados con venta',zero],['Analizados',rowsCache.length]].map(x=>'<div class="card" style="margin:0;padding:10px"><div class="muted">'+x[0]+'</div><div style="font-size:23px;font-weight:800">'+x[1]+'</div></div>').join('');
+    const metrics=[['reorder','Reponer',count],['rising','Demanda creciente',rising],['zero','Agotados con venta',zero],['all','Analizados',rowsCache.length]];
+    $('replenishmentMetrics').innerHTML=metrics.map(x=>'<button type="button" data-replenishment-card="'+x[0]+'" aria-pressed="'+(filter===x[0]?'true':'false')+'" class="card" style="margin:0;padding:10px;text-align:left;cursor:pointer;border:1px solid '+(filter===x[0]?'var(--accent,#4b8)':'var(--line)')+';background:'+(filter===x[0]?'var(--panel2)':'var(--panel)')+'"><div class="muted">'+x[1]+'</div><div style="font-size:23px;font-weight:800">'+x[2]+'</div></button>').join('');
+    $('replenishmentMetrics').querySelectorAll('[data-replenishment-card]').forEach(el=>el.addEventListener('click',()=>setReplenishmentFilter(el.getAttribute('data-replenishment-card'))));
     if(!rows.length){host.innerHTML='<div class="status">No hay productos para este filtro.</div>';return;}
-    host.innerHTML='<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;min-width:850px"><thead><tr><th style="text-align:left;padding:9px">SKU</th><th style="text-align:left;padding:9px">Producto</th><th style="text-align:right;padding:9px">Stock BIKEBEAT</th><th style="text-align:right;padding:9px">Stock ODKL</th><th style="text-align:right;padding:9px">Reservas</th><th style="text-align:right;padding:9px">Disponible*</th><th style="text-align:right;padding:9px">Ventas 30 días</th><th style="text-align:right;padding:9px">Sugerencia</th><th style="text-align:left;padding:9px">Estado</th></tr></thead><tbody>'+rows.map(r=>{const s=statusFor(r);return '<tr style="border-top:1px solid var(--line)"><td style="padding:9px;white-space:nowrap">'+esc(r.sku)+'</td><td style="padding:9px">'+esc(r.name)+(r.rising?' <span style="color:#f4c15d;font-size:11px;font-weight:700">↑ CRECIENTE</span>':'')+'</td><td style="padding:9px;text-align:right">'+r.stockBB+'</td><td style="padding:9px;text-align:right">'+r.stockOD+'</td><td style="padding:9px;text-align:right">'+r.reserved+'</td><td style="padding:9px;text-align:right;font-weight:700">'+(r.isKit?'—':r.available)+'</td><td style="padding:9px;text-align:right">'+r.sales30+'</td><td style="padding:9px;text-align:right;font-weight:800">'+(r.isKit?'—':r.suggested)+'</td><td style="padding:9px"><span style="display:inline-block;padding:4px 8px;border-radius:7px;background:'+(s[1]==='red'?'#7f2631':s[1]==='yellow'?'#6b5121':s[1]==='green'?'#174d36':s[1]==='kit'?'#343b52':'#303640')+';color:#fff;font-size:11px;font-weight:700">'+s[0]+'</span></td></tr>';}).join('')+'</tbody></table></div><p class="muted" style="font-size:11px;margin-top:8px">* Disponible = stock físico BIKEBEAT + ODKL − reservas activas de ambas bases − 1 pieza de seguridad. Los kits virtuales se muestran sin sugerencia automática para evitar duplicar componentes.</p>';
+    host.innerHTML='<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;min-width:850px"><thead><tr><th style="text-align:left;padding:9px">SKU</th><th style="text-align:left;padding:9px">Producto</th><th style="text-align:right;padding:9px">Stock BIKEBEAT</th><th style="text-align:right;padding:9px">Stock ODKL</th><th style="text-align:right;padding:9px">Reservas</th><th style="text-align:right;padding:9px">Disponible*</th><th style="text-align:right;padding:9px">Ventas 30 días</th><th style="text-align:right;padding:9px">Sugerencia</th><th style="text-align:left;padding:9px">Estado</th></tr></thead><tbody>'+rows.map(r=>{const st=statusFor(r);return '<tr style="border-top:1px solid var(--line)"><td style="padding:9px;white-space:nowrap">'+esc(r.sku)+'</td><td style="padding:9px">'+esc(r.name)+(r.rising?' <span style="color:#f4c15d;font-size:11px;font-weight:700">↑ CRECIENTE</span>':'')+'</td><td style="padding:9px;text-align:right">'+r.stockBB+'</td><td style="padding:9px;text-align:right">'+r.stockOD+'</td><td style="padding:9px;text-align:right">'+r.reserved+'</td><td style="padding:9px;text-align:right;font-weight:700">'+(r.isKit?'—':r.available)+'</td><td style="padding:9px;text-align:right">'+r.sales30+'</td><td style="padding:9px;text-align:right;font-weight:800">'+(r.isKit?'—':r.suggested)+'</td><td style="padding:9px"><span style="display:inline-block;padding:4px 8px;border-radius:7px;background:'+(st[1]==='red'?'#7f2631':st[1]==='yellow'?'#6b5121':st[1]==='green'?'#174d36':st[1]==='kit'?'#343b52':'#303640')+';color:#fff;font-size:11px;font-weight:700">'+st[0]+'</span></td></tr>';}).join('')+'</tbody></table></div><p class="muted" style="font-size:11px;margin-top:8px">* Disponible = stock físico BIKEBEAT + ODKL − reservas activas de ambas bases − 1 pieza de seguridad. Los kits virtuales se muestran sin sugerencia automática para evitar duplicar componentes.</p>';
   }
   async function analyze(){
     const btn=$('replenishmentRun'),msg=$('replenishmentStatus');if(!btn||btn.disabled)return;
@@ -98,6 +109,8 @@
     });
   }
   const searchInput=$('replenishmentSearch'),filterSelect=$('replenishmentFilter');
+  if(filterSelect)filterSelect.addEventListener('change',()=>setReplenishmentFilter(filterSelect.value));
+
   if(searchInput) searchInput.addEventListener('input',render);
   if(filterSelect) filterSelect.addEventListener('change',render);
   window.runReplenishmentAnalysis=analyze;
