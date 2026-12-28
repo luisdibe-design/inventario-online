@@ -137,7 +137,8 @@
 <section id="dashboard" class="dashboard-home">
 <div class="brandbar"><div class="brandbar-inner"><div class="brand"><img src="logo_blanco.png" alt="Logo"><div><div class="brand-title">Inventario Online</div><div class="brand-sub" id="who"></div></div></div><div class="header-actions"><button id="baseBadge" class="ghost" onclick="switchBase()" style="margin:0;padding:6px 9px">Base Bikebeat · Cambiar base</button><button class="ghost" onclick="logout()">Cerrar sesión</button><button class="ghost admin-only" onclick="tab('users')">👥 Usuarios</button></div></div></div>
 <div class="dashboard-content">
-<div class="grid dashboard-metrics"><div class="card"><div class="muted">Productos</div><div class="metric" id="nProducts">0</div></div><div class="card"><div class="muted">Piezas</div><div class="metric" id="nStock">0</div><div id="nStockValue" class="muted admin-only" style="margin-top:6px">Monto del stock: $0.00</div></div><div class="card"><div class="muted">Entradas hoy</div><div class="metric" id="nIn">0</div></div><div class="card"><div class="muted">Salidas hoy</div><div class="metric" id="nOut">0</div></div><div class="card" role="button" tabindex="0" onclick="tab('cancellations')" style="cursor:pointer"><div class="muted">Cancelados hoy</div><div class="metric" id="nCancelled">0</div><div class="muted" id="nCancelledBreakdown">ML Drop Off: 0</div></div><div class="card" role="button" tabindex="0" onclick="tab('amazonAlerts')" style="cursor:pointer"><div class="muted">Pedidos Amazon por revisar</div><div class="metric" id="nAmazonAlerts">0</div><div class="muted" id="nAmazonAlertsBreakdown">Sin alertas consultadas</div></div></div>
+<div class="grid dashboard-metrics"><div class="card"><div class="muted">Productos</div><div class="metric" id="nProducts">0</div></div><div class="card"><div class="muted">Piezas</div><div class="metric" id="nStock">0</div><div id="nStockValue" class="muted admin-only" style="margin-top:6px">Monto del stock: $0.00</div></div><div class="card dashboard-movement-card" role="button" tabindex="0" onclick="openDashboardMovementDetail('entrada')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openDashboardMovementDetail('entrada')}" style="cursor:pointer" aria-label="Ver detalle de entradas de hoy"><div class="muted">Entradas hoy · Ver detalle</div><div class="metric" id="nIn">0</div></div><div class="card dashboard-movement-card" role="button" tabindex="0" onclick="openDashboardMovementDetail('salida')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openDashboardMovementDetail('salida')}" style="cursor:pointer" aria-label="Ver detalle de salidas de hoy"><div class="muted">Salidas hoy · Ver detalle</div><div class="metric" id="nOut">0</div></div><div class="card" role="button" tabindex="0" onclick="tab('cancellations')" style="cursor:pointer"><div class="muted">Cancelados hoy</div><div class="metric" id="nCancelled">0</div><div class="muted" id="nCancelledBreakdown">ML Drop Off: 0</div></div><div class="card" role="button" tabindex="0" onclick="tab('amazonAlerts')" style="cursor:pointer"><div class="muted">Pedidos Amazon por revisar</div><div class="metric" id="nAmazonAlerts">0</div><div class="muted" id="nAmazonAlertsBreakdown">Sin alertas consultadas</div></div></div>
+<div id="dashboardMovementDetail" class="card hidden" style="margin-top:14px" aria-live="polite"></div>
 <details class="card admin-only" id="mlTestCard" style="margin-top:14px"><summary style="cursor:pointer;font-weight:800;font-size:17px">Diagnóstico de Mercado Libre · Bikebeat</summary><p class="muted">Herramientas administrativas de consulta. Estas opciones no deben registrar movimientos ni modificar existencias.</p><p class="muted">Consulta hasta 10 pedidos recientes de la cuenta conectada a Bikebeat. Esta prueba no modifica existencias ni publicaciones.</p><div class="row"><button type="button" id="mlTestBtn" onclick="testMercadoLibreOrders()">Probar conexión Mercado Libre</button><button type="button" id="mlProcessBtn" class="ghost" onclick="processMercadoLibreNotifications()">Analizar pedidos (solo lectura)</button><span id="mlTestStatus" class="muted" role="status"></span></div><p class="muted">Consulta pedidos recientes y muestra información de diagnóstico. No ejecuta el procesador automático ni modifica inventario o movimientos.</p><div class="card" style="margin:12px 0;padding:14px;background:#101318"><h4 style="margin:0 0 8px">Consulta directa de Mercado Libre · Solo lectura</h4><p class="muted">Consulta un pedido, paquete o envío específico, aunque no aparezca entre los pedidos recientes. No modifica inventario.</p><div class="row" style="align-items:center"><select id="mlLookupType" aria-label="Tipo de identificador"><option value="order">Pedido (API)</option><option value="pack" selected>Paquete</option><option value="shipment">Envío</option></select><input id="mlLookupId" inputmode="numeric" placeholder="Captura el número de paquete" style="flex:1;min-width:210px"><button type="button" id="mlLookupBtn" onclick="lookupMercadoLibreDirect()">Consultar API</button></div><div id="mlLookupStatus" class="muted" role="status" style="margin-top:8px"></div><div id="mlLookupResults" style="margin-top:10px;overflow-x:auto"></div></div><div class="card" id="mlDropoffHistoryCard" style="margin:12px 0;padding:14px;background:#101318">
 <h4 style="margin:0 0 8px">Historial de pedidos Drop Off · Bikebeat</h4>
 <p class="muted">Consulta el historial guardado de pedidos Drop Off. Esta vista es de solo lectura: consultar el historial no sincroniza pedidos, no reintenta operaciones y no modifica movimientos ni existencias. La automatización real funciona por separado en segundo plano.</p>
@@ -1269,6 +1270,53 @@ async function dash(){
   if(isAdminSession()){
     try{const val=await calculateInventorySaleValue();const el=document.getElementById('nStockValue');if(el)el.textContent='Monto del stock: '+moneyMX(val)}
     catch(e){console.warn('DASH_STOCK_VALUE',e);const el=document.getElementById('nStockValue');if(el)el.textContent='Monto del stock: no disponible'}
+  }
+}
+async function openDashboardMovementDetail(type){
+  const out=document.getElementById('dashboardMovementDetail');
+  if(!out)return;
+  const label=type==='entrada'?'Entradas':'Salidas';
+  const dbType=type==='entrada'?'entrada':'salida';
+  const day=localDate();
+  const bounds=movementDateBounds(day);
+  const closeButton='<button type="button" class="ghost" onclick="document.getElementById(\\'dashboardMovementDetail\\').classList.add(\\'hidden\\')">Cerrar</button>';
+  out.classList.remove('hidden');
+  out.innerHTML='<div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><h3 style="margin:0">'+label+' de hoy</h3>'+closeButton+'</div><div class="muted" style="margin-top:6px">Consultando movimientos del '+esc(day)+'…</div>';
+  out.scrollIntoView({behavior:'smooth',block:'start'});
+  try{
+    const rows=[];const seen=new Set();
+    const read=async(start,end,legacy=false)=>{
+      for(let offset=0;offset<100000;offset+=1000){
+        const r=await supa.from('movements').select('id,movement_date,type,quantity,unit_price,order_ref,reference,channel,notes,customer_id,supplier_id,products(name,sku,barcode),suppliers(name),customers(name)').eq('type',dbType).gte('movement_date',start).lt('movement_date',end).order('movement_date',{ascending:false}).order('id',{ascending:false}).range(offset,offset+999);
+        if(r.error)throw r.error;
+        for(const m of(r.data||[])){
+          const stamp=Date.parse(m.movement_date||'');
+          if((!legacy||(Number.isFinite(stamp)&&stamp%86400000===0))&&!seen.has(m.id)){seen.add(m.id);rows.push(m)}
+        }
+        if((r.data||[]).length<1000)break;
+      }
+    };
+    await read(bounds.start,bounds.end);
+    const legacyStart=day+'T00:00:00.000Z';
+    const next=new Date(legacyStart);next.setUTCDate(next.getUTCDate()+1);
+    await read(legacyStart,next.toISOString(),true);
+    rows.sort((a,b)=>Date.parse(b.movement_date)-Date.parse(a.movement_date));
+    const total=rows.reduce((sum,m)=>sum+Number(m.quantity||0),0);
+    if(!rows.length){
+      out.innerHTML='<div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><h3 style="margin:0">'+label+' de hoy</h3>'+closeButton+'</div><div class="muted" style="margin-top:8px">No hay movimientos de este tipo registrados hoy.</div>';
+      return;
+    }
+    out.innerHTML='<div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><div><h3 style="margin:0">'+label+' de hoy</h3><div class="muted">'+rows.length+' registro(s) · '+total.toLocaleString('es-MX')+' pieza(s)</div></div>'+closeButton+'</div>'+
+      rows.map(m=>{
+        const p=m.products||{};
+        const party=type==='entrada'?(m.suppliers?.name||'Proveedor no indicado'):(m.customers?.name||'Cliente / paquetería no indicado');
+        const stamp=m.movement_date?new Intl.DateTimeFormat('es-MX',{timeZone:'America/Mexico_City',dateStyle:'short',timeStyle:'short'}).format(new Date(m.movement_date)):'Hora no disponible';
+        const ref=m.order_ref||m.reference||'';
+        return '<div class="card" style="margin:10px 0 0;padding:11px"><div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start"><div style="min-width:0"><b>'+esc(p.name||'Producto no disponible')+'</b><div class="muted">SKU: '+esc(p.sku||'—')+' · Código: '+esc(p.barcode||'—')+'</div><div class="muted" style="margin-top:5px">'+esc(party)+(m.channel?' · '+esc(m.channel):'')+'</div>'+(ref?'<div class="muted">Referencia: '+esc(ref)+'</div>':'')+'<div class="muted">'+esc(stamp)+'</div></div><div style="text-align:right;white-space:nowrap"><div class="muted">Piezas</div><div class="metric" style="font-size:22px">'+Number(m.quantity||0).toLocaleString('es-MX')+'</div></div></div></div>';
+      }).join('');
+  }catch(e){
+    console.error('DASH_MOVEMENT_DETAIL',e);
+    out.innerHTML='<div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><h3 style="margin:0">'+label+' de hoy</h3>'+closeButton+'</div><div class="status">No se pudo consultar el detalle: '+esc(e?.message||e)+'</div>';
   }
 }
 let scanStream=null,scanTimer=null,scanPausedUntil=0,scanRunId=0,scanFocusPulse=null;
