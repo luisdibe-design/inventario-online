@@ -1279,7 +1279,7 @@ async function openDashboardMovementDetail(type){
   const dbType=type==='entrada'?'entrada':'salida';
   const day=localDate();
   const bounds=movementDateBounds(day);
-  const closeButton='<button type="button" class="ghost" onclick="document.getElementById(\\'dashboardMovementDetail\\').classList.add(\\'hidden\\')">Cerrar</button>';
+  const closeButton='<button type="button" class="ghost" onclick="document.getElementById(&quot;dashboardMovementDetail&quot;).classList.add(&quot;hidden&quot;)">Cerrar</button>';
   out.classList.remove('hidden');
   out.innerHTML='<div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><h3 style="margin:0">'+label+' de hoy</h3>'+closeButton+'</div><div class="muted" style="margin-top:6px">Consultando movimientos del '+esc(day)+'…</div>';
   out.scrollIntoView({behavior:'smooth',block:'start'});
