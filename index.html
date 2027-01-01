@@ -4083,9 +4083,9 @@ async function loadInvoiceSales(){
   window.invoiceSalesLoading=true;
   if(btn)btn.disabled=true;
   if(msg)msg.textContent='Consultando ventas…';
-  try{await loadInvoiceSalesInternal();}
+  let invoiceGuardTimer;try{await Promise.race([loadInvoiceSalesInternal(),new Promise((_,reject)=>{invoiceGuardTimer=setTimeout(()=>reject(new Error('La carga de facturación no avanzó. Pulsa Consultar ventas para reintentar; si vuelve a ocurrir, envía esta pantalla.')),20000)})]);}
   catch(e){console.error('INVOICE_SALES_FATAL',e);if(msg)msg.textContent='Error al iniciar la consulta: '+(e?.message||String(e));}
-  finally{window.invoiceSalesLoading=false;if(btn)btn.disabled=false;}
+  finally{if(invoiceGuardTimer)clearTimeout(invoiceGuardTimer);window.invoiceSalesLoading=false;if(btn)btn.disabled=false;}
 }
 
 async function loadInvoiceSalesInternal(){
