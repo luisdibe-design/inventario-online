@@ -367,6 +367,61 @@ async function loadCancellations(){const status=document.getElementById('cancelS
 function renderCancellations(){const out=document.getElementById('cancelRows');if(!out)return;const q=(document.getElementById('cancelSearch')?.value||'').trim().toLowerCase();const rows=cancellationRowsCache.filter(r=>{const items=Array.isArray(r.items_detail)?r.items_detail:[];const text=[r.order_id,r.shipment_id,r.pack_id,...items.flatMap(x=>[x.ml_sku,x.inventory_sku,x.ml_title,x.inventory_product_name])].join(' ').toLowerCase();return !q||text.includes(q)});if(!rows.length){out.innerHTML='<p class="muted">No hay cancelaciones que coincidan con los filtros.</p>';return}out.innerHTML=`<div class="ml-history-scroll"><table class="table"><thead><tr><th>Fecha cancelación/detección</th><th>Plataforma</th><th>Pedido</th><th>Envío</th><th>Paquete</th><th>SKU / producto</th><th>Cantidad</th><th>Estado</th></tr></thead><tbody>${rows.map(r=>{const items=Array.isArray(r.items_detail)?r.items_detail:[];const products=items.map(x=>`${x.inventory_sku||x.ml_sku||'—'} · ${x.inventory_product_name||x.ml_title||'Producto'}`).join('<br>')||'Sin detalle';const qty=items.reduce((n,x)=>n+Number(x.quantity||0),0);return `<tr><td>${escapeMLHtml(String(cancellationTimestamp(r)).replace('T',' ').slice(0,19))}</td><td>Mercado Libre · Drop Off</td><td>${escapeMLHtml(r.order_id||'—')}</td><td>${escapeMLHtml(r.shipment_id||'—')}</td><td>${escapeMLHtml(r.pack_id||'—')}</td><td>${products}</td><td>${qty}</td><td>Cancelado</td></tr>`}).join('')}</tbody></table></div><p class="muted">${rows.length} registro(s). Este módulo es de consulta y exportación; no modifica existencias ni movimientos.</p>`}
 function exportCancellationsExcel(){if(!cancellationRowsCache.length){alert('No hay cancelaciones para exportar.');return}if(!window.XLSX){alert('No está disponible el componente de Excel.');return}const rows=cancellationRowsCache.map(r=>{const items=Array.isArray(r.items_detail)?r.items_detail:[];return {'Fecha cancelación/detección':cancellationTimestamp(r),'Plataforma':'Mercado Libre','Logística':'Drop Off','Pedido':r.order_id||'','Envío':r.shipment_id||'','Paquete':r.pack_id||'','SKU':items.map(x=>x.inventory_sku||x.ml_sku||'').join(', '),'Producto':items.map(x=>x.inventory_product_name||x.ml_title||'').join(', '),'Cantidad':items.reduce((n,x)=>n+Number(x.quantity||0),0),'Estado':'Cancelado','Resultado inventario':r.inventory_result||'','Observación':r.error_reason||''}});const ws=XLSX.utils.json_to_sheet(rows);const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Cancelaciones');XLSX.writeFile(wb,`Cancelaciones_${localDate()}.xlsx`)}
 document.addEventListener('DOMContentLoaded',()=>{const d=localDate();['cancelFrom','cancelTo'].forEach(id=>{const el=document.getElementById(id);if(el&&!el.value)el.value=d})});
+
+let tiktokControlledPreview = null;
+async function callTikTokControlledTest(action){
+  if(!isAdminSession()) throw new Error('Solo un administrador puede ejecutar esta prueba.');
+  if(activeBaseKey!=='bikebeat') throw new Error('Cambia a la base Bikebeat antes de continuar.');
+  const {data:{session},error:sessionError}=await supa.auth.getSession();
+  if(sessionError||!session?.access_token) throw new Error('La sesión no está vigente. Cierra sesión e inicia nuevamente.');
+  const response=await fetch(CFG.url+'/functions/v1/tiktok-inventory-admin-control',{
+    method:'POST',mode:'cors',cache:'no-store',
+    headers:{'Content-Type':'application/json','Authorization':'Bearer '+session.access_token,'apikey':CFG.key},
+    body:JSON.stringify({action,sku:'BCBLGUDPG',...(action==='apply_one'?{confirm:'APLICAR BCBLGUDPG'}:{})})
+  });
+  const data=await response.json().catch(()=>({ok:false,error:'Respuesta no válida del servidor'}));
+  if(!response.ok||data?.ok!==true) throw new Error(data?.detail||data?.message||data?.error||('Error HTTP '+response.status));
+  return data;
+}
+function renderTikTokControlledResult(data){
+  const out=document.getElementById('tiktokControlledResults');
+  if(!out)return;
+  const rows=Array.isArray(data.preview)?data.preview:[];
+  const warehouse=data.warehouse||{};
+  const htmlRows=rows.map(x=>'<tr><td>'+escapeMLHtml(x.sku||'BCBLGUDPG')+'</td><td>'+escapeMLHtml(x.parts?.map(p=>p.sku+': BIKEBEAT '+p.bikebeat+', ODKL '+p.odkl).join(' · ')||'—')+'</td><td><b>'+escapeMLHtml(x.current??'—')+'</b></td><td><b>'+escapeMLHtml(x.target??'—')+'</b></td><td>'+((x.changed===true)?'Sí':'No')+'</td></tr>').join('');
+  out.innerHTML='<div class="status">Almacén validado: '+escapeMLHtml(warehouse.name||'BIKERBEAT')+' · '+escapeMLHtml(warehouse.type||'SALES_WAREHOUSE')+'</div>'+
+    (rows.length?'<div class="ml-history-scroll"><table class="table"><thead><tr><th>SKU</th><th>Origen del cálculo</th><th>Stock actual TikTok</th><th>Stock calculado</th><th>Requiere cambio</th></tr></thead><tbody>'+htmlRows+'</tbody></table></div>':'<p class="muted">No hay una diferencia que actualizar para BCBLGUDPG, o la API no devolvió una fila de vista previa.</p>')+
+    (data.updates?.length?'<pre style="white-space:pre-wrap;overflow-wrap:anywhere">'+escapeMLHtml(JSON.stringify(data.updates,null,2))+'</pre>':'');
+}
+async function previewTikTokControlledSku(){
+  const btn=document.getElementById('tiktokControlledPreviewBtn'),apply=document.getElementById('tiktokControlledApplyBtn'),status=document.getElementById('tiktokControlledStatus'),out=document.getElementById('tiktokControlledResults');
+  if(!btn||!status)return;
+  btn.disabled=true;apply.disabled=true;tiktokControlledPreview=null;status.textContent='Consultando inventario BIKEBEAT + ODKL y disponibilidad actual en TikTok…';out.innerHTML='';
+  try{
+    const data=await callTikTokControlledTest('preview');
+    tiktokControlledPreview=data;
+    renderTikTokControlledResult(data);
+    const row=(data.preview||[]).find(x=>String(x.sku||'').toUpperCase()==='BCBLGUDPG');
+    apply.disabled=!(row&&row.changed===true);
+    status.textContent=row?(row.changed?'Cálculo listo. Revisa las cantidades antes de aplicar.':'TikTok ya muestra la cantidad calculada; no hace falta actualizar.'):'Consulta terminada. No se encontró una diferencia aplicable.';
+  }catch(e){status.textContent='No se pudo consultar: '+(e?.message||String(e));}
+  finally{btn.disabled=false;}
+}
+async function applyTikTokControlledSku(){
+  const btn=document.getElementById('tiktokControlledApplyBtn'),preview=document.getElementById('tiktokControlledPreviewBtn'),status=document.getElementById('tiktokControlledStatus');
+  if(!tiktokControlledPreview||!(tiktokControlledPreview.preview||[]).some(x=>String(x.sku||'').toUpperCase()==='BCBLGUDPG'&&x.changed===true)){status.textContent='Primero ejecuta la consulta y verifica que exista una diferencia.';return;}
+  if(!window.confirm('Se actualizará únicamente la variante BCBLGUDPG en el almacén BIKEBEAT de TikTok. No se modificará el inventario físico. ¿Deseas continuar?'))return;
+  btn.disabled=true;preview.disabled=true;status.textContent='Aplicando actualización controlada y verificando lectura en TikTok…';
+  try{
+    const data=await callTikTokControlledTest('apply_one');
+    renderTikTokControlledResult(data);
+    const rb=(data.updates||[]).find(x=>x.readback_http_status!==undefined);
+    status.textContent=rb?.readback_ok===true?'TikTok confirmó por lectura posterior la cantidad actualizada para BCBLGUDPG.':'La solicitud terminó, pero la lectura posterior no confirmó completamente el resultado. Revisa el detalle.';
+    btn.disabled=!(rb?.readback_ok===true);
+  }catch(e){status.textContent='No se pudo completar la actualización: '+(e?.message||String(e));btn.disabled=false;}
+  finally{preview.disabled=false;}
+}
+
 function tab(id){if(!canTab(id))return;['dashboard','products','move','suppliers','reports','returns','users','mlListings','cancellations'].forEach(x=>document.getElementById(x)?.classList.toggle('hidden',x!==id));if(window.dashboardTimer){clearInterval(window.dashboardTimer);window.dashboardTimer=null;}if(id==='dashboard'){dash();window.dashboardTimer=setInterval(()=>dash(),30000);}if(id==='products')loadProducts();if(id==='move'){loadParties();loadMovementPartyMenu();}if(id==='suppliers'){setPartyMode(partyMode);loadSuppliers();loadCustomers();}if(id==='returns'){setReturnType(returnType);}if(id==='users')loadUsers();if(id==='mlListings')loadMLListings();if(id==='cancellations')loadCancellations();if(id==='amazonMappings')loadAmazonMappings();}
 document.addEventListener('DOMContentLoaded',()=>{['email','password'].forEach(id=>{const el=document.getElementById(id);el?.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();login()}})});});
 async function login(){const emailEl=document.getElementById('email'),passwordEl=document.getElementById('password'),msg=document.getElementById('loginMsg');if(!supa)return msg.textContent='Configura primero Supabase.';const e=emailEl.value.trim(),pw=passwordEl.value;loginPassword=pw;if(!e||!pw){msg.textContent='Escribe tu correo y contraseña.';return}msg.textContent='Conectando con Supabase…';try{const result=await Promise.race([supa.auth.signInWithPassword({email:e,password:pw}),new Promise((_,rej)=>setTimeout(()=>rej(new Error('TIMEOUT')),15000))]);const {data,error}=result;if(error){msg.textContent=(error.code?error.code+': ':'')+error.message;return}if(!data?.user){msg.textContent='No se recibió un usuario válido.';return}msg.textContent='Acceso correcto. Cargando…';await start(data.user)}catch(err){console.error('LOGIN_ERROR',err);if(err?.message==='TIMEOUT'){msg.textContent='No responde el servidor de acceso. Verificando conexión…'}else{msg.textContent='Error de conexión. Verificando Supabase…'}try{const r=await fetch(CFG.url+'/auth/v1/settings',{headers:{apikey:CFG.key}});if(r.ok){msg.textContent='Supabase responde correctamente. El problema está en el inicio de sesión; revisa correo/contraseña.'}else{msg.textContent='Supabase respondió HTTP '+r.status+'. Abre la app de nuevo e inténtalo.'}}catch(testErr){console.error('SUPABASE_NETWORK_TEST',testErr);msg.textContent='No se puede conectar con Supabase desde este navegador. Prueba con datos móviles u otro navegador y desactiva VPN/bloqueadores.'}}}
