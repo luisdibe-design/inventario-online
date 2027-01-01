@@ -4758,4 +4758,61 @@ async function previewAmazonFbaInventory(){
 }
 </script>
 <script src="replenishment.js?v=20261226-hidekitsinactive1"></script>
+
+<script>
+let tiktokControlledPreview = null;
+async function callTikTokControlledTest(action){
+  if(!isAdminSession()) throw new Error('Solo un administrador puede ejecutar esta prueba.');
+  if(activeBaseKey!=='bikebeat') throw new Error('Cambia a la base Bikebeat antes de continuar.');
+  const {data:{session},error:sessionError}=await supa.auth.getSession();
+  if(sessionError||!session?.access_token) throw new Error('La sesión no está vigente. Cierra sesión e inicia nuevamente.');
+  const response=await fetch(CFG.url+'/functions/v1/tiktok-inventory-admin-control',{
+    method:'POST',mode:'cors',cache:'no-store',
+    headers:{'Content-Type':'application/json','Authorization':'Bearer '+session.access_token,'apikey':CFG.key},
+    body:JSON.stringify({action,sku:'BCBLGUDPG',...(action==='apply_one'?{confirm:'APLICAR BCBLGUDPG'}:{})})
+  });
+  const data=await response.json().catch(()=>({ok:false,error:'Respuesta no válida del servidor'}));
+  if(!response.ok||data?.ok!==true) throw new Error(data?.detail||data?.message||data?.error||('Error HTTP '+response.status));
+  return data;
+}
+function renderTikTokControlledResult(data){
+  const out=document.getElementById('tiktokControlledResults');
+  if(!out)return;
+  const rows=Array.isArray(data.preview)?data.preview:[];
+  const warehouse=data.warehouse||{};
+  const htmlRows=rows.map(x=>'<tr><td>'+escapeMLHtml(x.sku||'BCBLGUDPG')+'</td><td>'+escapeMLHtml(x.parts?.map(p=>p.sku+': BIKEBEAT '+p.bikebeat+', ODKL '+p.odkl).join(' · ')||'—')+'</td><td><b>'+escapeMLHtml(x.current??'—')+'</b></td><td><b>'+escapeMLHtml(x.target??'—')+'</b></td><td>'+((x.changed===true)?'Sí':'No')+'</td></tr>').join('');
+  out.innerHTML='<div class="status">Almacén validado: '+escapeMLHtml(warehouse.name||'BIKERBEAT')+' · '+escapeMLHtml(warehouse.type||'SALES_WAREHOUSE')+'</div>'+
+    (rows.length?'<div class="ml-history-scroll"><table class="table"><thead><tr><th>SKU</th><th>Origen del cálculo</th><th>Stock actual TikTok</th><th>Stock calculado</th><th>Requiere cambio</th></tr></thead><tbody>'+htmlRows+'</tbody></table></div>':'<p class="muted">No hay una diferencia que actualizar para BCBLGUDPG, o la API no devolvió una fila de vista previa.</p>')+
+    (data.updates?.length?'<pre style="white-space:pre-wrap;overflow-wrap:anywhere">'+escapeMLHtml(JSON.stringify(data.updates,null,2))+'</pre>':'');
+}
+async function previewTikTokControlledSku(){
+  const btn=document.getElementById('tiktokControlledPreviewBtn'),apply=document.getElementById('tiktokControlledApplyBtn'),status=document.getElementById('tiktokControlledStatus'),out=document.getElementById('tiktokControlledResults');
+  if(!btn||!status)return;
+  btn.disabled=true;apply.disabled=true;tiktokControlledPreview=null;status.textContent='Consultando inventario BIKEBEAT + ODKL y disponibilidad actual en TikTok…';out.innerHTML='';
+  try{
+    const data=await callTikTokControlledTest('preview');
+    tiktokControlledPreview=data;
+    renderTikTokControlledResult(data);
+    const row=(data.preview||[]).find(x=>String(x.sku||'').toUpperCase()==='BCBLGUDPG');
+    apply.disabled=!(row&&row.changed===true);
+    status.textContent=row?(row.changed?'Cálculo listo. Revisa las cantidades antes de aplicar.':'TikTok ya muestra la cantidad calculada; no hace falta actualizar.'):'Consulta terminada. No se encontró una diferencia aplicable.';
+  }catch(e){status.textContent='No se pudo consultar: '+(e?.message||String(e));}
+  finally{btn.disabled=false;}
+}
+async function applyTikTokControlledSku(){
+  const btn=document.getElementById('tiktokControlledApplyBtn'),preview=document.getElementById('tiktokControlledPreviewBtn'),status=document.getElementById('tiktokControlledStatus');
+  if(!tiktokControlledPreview||!(tiktokControlledPreview.preview||[]).some(x=>String(x.sku||'').toUpperCase()==='BCBLGUDPG'&&x.changed===true)){status.textContent='Primero ejecuta la consulta y verifica que exista una diferencia.';return;}
+  if(!window.confirm('Se actualizará únicamente la variante BCBLGUDPG en el almacén BIKEBEAT de TikTok. No se modificará el inventario físico. ¿Deseas continuar?'))return;
+  btn.disabled=true;preview.disabled=true;status.textContent='Aplicando actualización controlada y verificando lectura en TikTok…';
+  try{
+    const data=await callTikTokControlledTest('apply_one');
+    renderTikTokControlledResult(data);
+    const rb=(data.updates||[]).find(x=>x.readback_http_status!==undefined);
+    status.textContent=rb?.readback_ok===true?'TikTok confirmó por lectura posterior la cantidad actualizada para BCBLGUDPG.':'La solicitud terminó, pero la lectura posterior no confirmó completamente el resultado. Revisa el detalle.';
+    btn.disabled=!(rb?.readback_ok===true);
+  }catch(e){status.textContent='No se pudo completar la actualización: '+(e?.message||String(e));btn.disabled=false;}
+  finally{preview.disabled=false;}
+}
+
+</script>
 </body></html>
