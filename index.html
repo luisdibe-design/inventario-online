@@ -189,6 +189,7 @@
 <summary style="cursor:pointer;font-weight:800;font-size:17px">Prueba controlada TikTok · BCBLGUDPG</summary>
 <p class="muted">Primero consulta el cálculo de disponibilidad. Solo el administrador puede ejecutar la prueba. No modifica el inventario físico ni las reservas; únicamente actualiza la disponibilidad de esta variante en el almacén BIKEBEAT de TikTok.</p>
 <div class="row" style="align-items:center">
+<button type="button" id="tiktokControlledAllPreviewBtn" onclick="previewTikTokControlledPublication()">Consultar las 24 variantes (solo lectura)</button>
 <button type="button" id="tiktokControlledPreviewBtn" onclick="previewTikTokControlledSku()">Consultar cálculo (solo lectura)</button>
 <button type="button" id="tiktokControlledApplyBtn" class="ghost" onclick="applyTikTokControlledSku()" disabled>Aplicar únicamente BCBLGUDPG</button>
 <span id="tiktokControlledStatus" class="muted" role="status"></span>
@@ -4761,7 +4762,7 @@ async function previewAmazonFbaInventory(){
 
 <script>
 let tiktokControlledPreview = null;
-async function callTikTokControlledTest(action){
+async function callTikTokControlledTest(action,productId){
   if(!isAdminSession()) throw new Error('Solo un administrador puede ejecutar esta prueba.');
   if(activeBaseKey!=='bikebeat') throw new Error('Cambia a la base Bikebeat antes de continuar.');
   const {data:{session},error:sessionError}=await supa.auth.getSession();
@@ -4769,7 +4770,7 @@ async function callTikTokControlledTest(action){
   const response=await fetch(CFG.url+'/functions/v1/tiktok-inventory-admin-control',{
     method:'POST',mode:'cors',cache:'no-store',
     headers:{'Content-Type':'application/json','Authorization':'Bearer '+session.access_token,'apikey':CFG.key},
-    body:JSON.stringify({action,sku:'BCBLGUDPG',...(action==='apply_one'?{confirm:'APLICAR BCBLGUDPG'}:{})})
+    body:JSON.stringify({action,sku:'BCBLGUDPG',...(productId?{product_id:productId}:{}),...(action==='apply_one'?{confirm:'APLICAR BCBLGUDPG'}:{})})
   });
   const data=await response.json().catch(()=>({ok:false,error:'Respuesta no válida del servidor'}));
   if(!response.ok||data?.ok!==true) throw new Error(data?.detail||data?.message||data?.error||('Error HTTP '+response.status));
@@ -4784,6 +4785,19 @@ function renderTikTokControlledResult(data){
   out.innerHTML='<div class="status">Almacén validado: '+escapeMLHtml(warehouse.name||'BIKERBEAT')+' · '+escapeMLHtml(warehouse.type||'SALES_WAREHOUSE')+'</div>'+
     (rows.length?'<div class="ml-history-scroll"><table class="table"><thead><tr><th>SKU</th><th>Origen del cálculo</th><th>Stock actual TikTok</th><th>Stock calculado</th><th>Requiere cambio</th></tr></thead><tbody>'+htmlRows+'</tbody></table></div>':'<p class="muted">No hay una diferencia que actualizar para BCBLGUDPG, o la API no devolvió una fila de vista previa.</p>')+
     (data.updates?.length?'<pre style="white-space:pre-wrap;overflow-wrap:anywhere">'+escapeMLHtml(JSON.stringify(data.updates,null,2))+'</pre>':'');
+}
+async function previewTikTokControlledPublication(){
+  const btn=document.getElementById('tiktokControlledAllPreviewBtn'),status=document.getElementById('tiktokControlledStatus'),out=document.getElementById('tiktokControlledResults');
+  const single=document.getElementById('tiktokControlledPreviewBtn'),apply=document.getElementById('tiktokControlledApplyBtn');
+  if(!btn||!status||!out)return;
+  btn.disabled=true;single.disabled=true;apply.disabled=true;status.textContent='Consultando en vivo las 24 variantes de TikTok y comparando BIKEBEAT + ODKL…';out.innerHTML='';
+  try{
+    const data=await callTikTokControlledTest('preview_product','1739479855343895569');
+    renderTikTokControlledResult(data);
+    const rows=data.preview||[],changed=rows.filter(x=>x.changed===true).length;
+    status.textContent='Consulta en vivo terminada: '+rows.length+' variantes revisadas; '+changed+' requieren ajuste. No se modificó ninguna cantidad.';
+  }catch(e){status.textContent='No se pudo consultar la publicación: '+(e?.message||String(e));}
+  finally{btn.disabled=false;single.disabled=false;}
 }
 async function previewTikTokControlledSku(){
   const btn=document.getElementById('tiktokControlledPreviewBtn'),apply=document.getElementById('tiktokControlledApplyBtn'),status=document.getElementById('tiktokControlledStatus'),out=document.getElementById('tiktokControlledResults');
