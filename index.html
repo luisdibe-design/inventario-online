@@ -185,6 +185,16 @@
 <div class="row" style="align-items:center"><button type="button" id="mlSyncWorkerPreviewBtn" onclick="previewInventorySyncWorker()">Ejecutar simulación controlada</button><button type="button" id="mlSyncWorkerApplyBtn" onclick="applyInventorySyncWorkerSingle()">Procesar prueba real del SKU seleccionado</button><span id="mlSyncWorkerStatus" class="muted" role="status"></span></div>
 <div id="mlSyncWorkerResults" style="margin-top:10px;overflow-x:auto"></div>
 </details>
+<details class="card admin-only" id="tiktokControlledTestCard" style="margin-top:14px">
+<summary style="cursor:pointer;font-weight:800;font-size:17px">Prueba controlada TikTok · BCBLGUDPG</summary>
+<p class="muted">Primero consulta el cálculo de disponibilidad. Solo el administrador puede ejecutar la prueba. No modifica el inventario físico ni las reservas; únicamente actualiza la disponibilidad de esta variante en el almacén BIKEBEAT de TikTok.</p>
+<div class="row" style="align-items:center">
+<button type="button" id="tiktokControlledPreviewBtn" onclick="previewTikTokControlledSku()">Consultar cálculo (solo lectura)</button>
+<button type="button" id="tiktokControlledApplyBtn" class="ghost" onclick="applyTikTokControlledSku()" disabled>Aplicar únicamente BCBLGUDPG</button>
+<span id="tiktokControlledStatus" class="muted" role="status"></span>
+</div>
+<div id="tiktokControlledResults" style="margin-top:10px;overflow-x:auto"></div>
+</details>
 <div class="tabs dashboard-tabs"><button data-role-tab="products" onclick="tab('products')">Productos</button><button data-role-tab="move" onclick="tab('move')">Movimientos</button><button data-role-tab="suppliers" onclick="tab('suppliers')">Proveedores/Clientes</button><button data-role-tab="reports" onclick="tab('reports')">Reportes</button><button type="button" data-role-tab="invoicing" onclick="event.preventDefault();event.stopPropagation();forceOpenInvoiceScreen()">Facturación de ventas</button><button data-role-tab="returns" onclick="tab('returns')">Devoluciones</button><button data-role-tab="mlListings" onclick="tab('mlListings')">Publicaciones ML</button><button data-role-tab="cancellations" onclick="tab('cancellations')">Cancelaciones</button><button data-role-tab="kits" onclick="tab('kits')">Kits virtuales</button><button data-role-tab="fullInbound" onclick="tab('fullInbound')">Consulta de envío Full entrante</button><button data-role-tab="amazonFbaInbound" onclick="tab('amazonFbaInbound')">Amazon Full · PRIME-FBA</button><button data-role-tab="amazonMappings" onclick="tab('amazonMappings')">Asociaciones Amazon</button><button data-role-tab="amazonAlerts" onclick="tab('amazonAlerts')">Alertas pedidos Amazon</button></div>
 </div></section>
 <section id="amazonFbaInbound" class="card hidden app-screen admin-only-section">
