@@ -1169,8 +1169,8 @@ function forceInvoiceQuery(){
     if(msg)msg.textContent='Preparando consulta…';
     const out=document.getElementById('invoiceSalesTable');
     if(out)out.innerHTML='<div class="status">Preparando consulta de ventas…</div>';
-    if(typeof loadInvoiceSales!=='function')throw new Error('No se encontró la función de consulta de ventas. Recarga la aplicación.');
-    const task=loadInvoiceSales();
+    if(typeof window.loadInvoiceSales!=='function')throw new Error('No se encontró la función de consulta de ventas. Recarga la aplicación.');
+    const task=window.loadInvoiceSales();
     Promise.resolve(task).catch(e=>{console.error('FORCE_INVOICE_QUERY',e);if(msg)msg.textContent='No se pudo iniciar la consulta: '+(e?.message||String(e));});
     return task;
   }catch(e){
@@ -4082,7 +4082,7 @@ function invoiceEndExclusive(day){const d=new Date(day+'T00:00:00');d.setDate(d.
 async function invoiceFetchAll(query,label='consulta de datos'){let all=[];for(let offset=0;offset<50000;offset+=1000){let timer;try{const r=await Promise.race([query.range(offset,offset+999),new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error('Tiempo agotado al consultar '+label+' (15 segundos). Comprueba la conexión e inténtalo de nuevo.')),15000)})]);if(r.error)throw r.error;all.push(...(r.data||[]));if(!r.data||r.data.length<1000)break;}finally{if(timer)clearTimeout(timer)}}return all}
 function invoiceDetailsSummary(items){return (items||[]).map(x=>`${x.sku||'Sin SKU'} · ${x.name||x.description||'Producto'} · ${Number(x.quantity||0)} pza(s)`).join('<br>')}
 
-async function loadInvoiceSales(){
+window.loadInvoiceSales=async function(){
   const from=document.getElementById('invoiceFrom'),to=document.getElementById('invoiceTo');
   const msg=document.getElementById('invoiceSalesMsg'),btn=document.getElementById('invoiceLoadBtn');
   const now=new Date(),first=new Date(now.getFullYear(),now.getMonth(),1);
@@ -4095,7 +4095,7 @@ async function loadInvoiceSales(){
   let invoiceGuardTimer;try{await Promise.race([loadInvoiceSalesInternal(),new Promise((_,reject)=>{invoiceGuardTimer=setTimeout(()=>reject(new Error('La carga de facturación no avanzó. Pulsa Consultar ventas para reintentar; si vuelve a ocurrir, envía esta pantalla.')),20000)})]);}
   catch(e){console.error('INVOICE_SALES_FATAL',e);if(msg)msg.textContent='Error al iniciar la consulta: '+(e?.message||String(e));}
   finally{if(invoiceGuardTimer)clearTimeout(invoiceGuardTimer);window.invoiceSalesLoading=false;if(btn)btn.disabled=false;}
-}
+};
 
 async function loadInvoiceSalesInternal(){
   const loadBtn=document.getElementById('invoiceLoadBtn');
